@@ -25,6 +25,9 @@ project** — do NOT flag a credit just because it names one of these.
   series derived from the library may be stored in the repo (for example
   `src/lib/factors/regressions.json`) when the data file and the chart or case
   that uses it carry the library's credit, link and copyright line.
+  Owner-confirmed 2026-12-05: the daily 3- and 5-factor series may be stored
+  in the database (`lab_daily_factors`) and served to the Finance Lab's
+  today's-market page, which credits the library.
 
 ## Owner-confirmed acceptable for this project (do NOT re-flag) — 2026-05-31
 
