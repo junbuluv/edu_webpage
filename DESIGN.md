@@ -1,5 +1,5 @@
 ---
-name: Baruch Econ & Finance Studio
+name: Baruch Finance Studio
 description: Interactive corporate finance lessons for Baruch College undergraduates.
 colors:
   ink: '#383838'
@@ -127,7 +127,7 @@ components:
     textColor: '{colors.brand-sky-soft}'
 ---
 
-# Design System: Baruch Econ & Finance Studio
+# Design System: Baruch Finance Studio
 
 ## Overview
 
