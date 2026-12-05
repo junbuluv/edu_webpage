@@ -98,5 +98,23 @@ const fromRetiredCourse = Astro.url.searchParams.get('from') === 'eco-1002';
         ))
       }
     </ul>
+
+    <h2 class="mt-12 text-2xl font-semibold">Lab</h2>
+    <ul class="mt-6 grid grid-cols-1 gap-4">
+      <li
+        class="break-words rounded-lg border border-slate-200 bg-white transition hover:border-accent"
+      >
+        <a href="/lab" class="block h-full rounded-lg p-5">
+          <p class="text-xs font-medium uppercase tracking-wide text-accent">
+            Lab
+          </p>
+          <h3 class="mt-1 text-lg font-semibold">Paper trading</h3>
+          <p class="mt-1 text-sm text-ink-muted">
+            Invest pretend money through stock market history and measure your
+            return, risk and beta. No sign-in needed.
+          </p>
+        </a>
+      </li>
+    </ul>
   </section>
 </BaseLayout>

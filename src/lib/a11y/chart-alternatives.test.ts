@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const COMPONENTS = fileURLToPath(new URL('../../components/', import.meta.url));
-const DIRS = ['viz', 'mdx'].map((d) => join(COMPONENTS, d));
+const DIRS = ['viz', 'mdx', 'lab'].map((d) => join(COMPONENTS, d));
 const CHARTS = new Set(['ResponsiveContainer', 'Plot']);
 
 type El = ts.JsxElement | ts.JsxSelfClosingElement;

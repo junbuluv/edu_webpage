@@ -1,0 +1,71 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+
+// The Lab: hands-on tools that sit beside the course rather than inside it.
+// Public, no sign-in, nothing saved on the server.
+const tools = [
+  {
+    href: '/lab/replay',
+    title: 'Trade through history',
+    blurb:
+      'Start in any month since 1927 with $100,000. Trade the US stock market, ten industries and four size-and-value portfolios, then step forward a month or a year at a time.',
+  },
+];
+
+const lessons = [
+  ['fin-3610/risk-return-statistics', 'Risk and return statistics'],
+  ['fin-3610/optimal-portfolio-choice', 'Optimal portfolio choice'],
+  ['fin-3610/capm-and-sml', 'CAPM and the security market line'],
+  ['fin-3610/factor-models', 'Factor models and market efficiency'],
+];
+---
+
+<BaseLayout
+  title="Lab: paper trading"
+  description="Practice investing with pretend money: trade through stock market history and measure return, risk and beta."
+>
+  <div class="mx-auto max-w-4xl px-4 py-12">
+    <p class="text-xs font-medium uppercase tracking-wide text-accent">Lab</p>
+    <h1 class="mt-1 text-3xl font-semibold tracking-tight">Paper trading</h1>
+    <p class="mt-3 max-w-measure text-ink-muted">
+      Invest pretend money and see what the course's risk and return measures
+      say about your choices. No sign-in needed. Your portfolio stays in this
+      browser and is never sent to the site.
+    </p>
+
+    <ul class="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
+      {
+        tools.map((t) => (
+          <li class="rounded-lg border border-slate-200 bg-white transition hover:border-accent">
+            <a href={t.href} class="block h-full rounded-lg p-5">
+              <h2 class="text-lg font-semibold">{t.title}</h2>
+              <p class="mt-1 text-sm text-ink-muted">{t.blurb}</p>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+
+    <section class="mt-12">
+      <h2 class="text-xl font-semibold">What the numbers mean</h2>
+      <p class="mt-2 max-w-measure text-sm text-ink-muted">
+        Each tool reports your return, volatility, Sharpe ratio, beta, alpha and
+        largest drop against a benchmark. These lessons explain them.
+      </p>
+      <ul class="mt-3 space-y-1 text-sm">
+        {
+          lessons.map(([slug, title]) => (
+            <li>
+              <a
+                href={`/lessons/${slug}`}
+                class="text-accent underline hover:text-accent-strong"
+              >
+                {title}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </div>
+</BaseLayout>
