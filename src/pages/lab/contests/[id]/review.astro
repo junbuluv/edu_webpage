@@ -1,0 +1,228 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import ContestReview from '@components/lab/ContestReview';
+import { isCourseSlug } from '@lib/courses';
+import { canManageClass } from '@lib/instructor/class-access';
+import { isUuid } from '@lib/workshop-policy';
+import { dayLabel, newYorkDate, todayMarket } from '@lib/lab/closes';
+import { contestWindow, MIN_DAYS, phaseOf, standings } from '@lib/lab/contest';
+import { holdingStats, riskFree } from '@lib/lab/factors';
+import {
+  enrolledClasses,
+  loadContest,
+  loadEntries,
+  loadLabTable,
+} from '@lib/lab/lab-db';
+import {
+  compoundRf,
+  histogram,
+  percentileOf,
+  quantile,
+  RANDOM_COUNT,
+  RANDOM_SIZE,
+  randomPortfolios,
+  seedOf,
+} from '@lib/lab/review';
+import { BENCHMARK_SYMBOL, UNIVERSE } from '@lib/lab/universe';
+
+// The class review of a contest: risk against return, beta against return,
+// how many beat the S&P 500, and how the entries compare with 1,000
+// portfolios picked at random. Open to the class once the contest ends; the
+// class's staff can see it earlier. Nicknames only, even for staff.
+const user = Astro.locals.user!;
+const role = Astro.locals.profile?.role;
+const id = Astro.params.id ?? '';
+
+type State =
+  | 'ok'
+  | 'missing'
+  | 'forbidden'
+  | 'not_yet'
+  | 'too_short'
+  | 'failed';
+let state: State = 'ok';
+let contest = null as Awaited<ReturnType<typeof loadContest>>;
+let review: Parameters<typeof ContestReview>[0] | null = null;
+try {
+  contest = isUuid(id) ? await loadContest(id) : null;
+  if (!contest) {
+    state = 'missing';
+  } else {
+    const enrolled = (await enrolledClasses(user.id)).some(
+      (k) =>
+        k.course === contest!.courseSlug && k.semester === contest!.semester,
+    );
+    const manager =
+      isCourseSlug(contest.courseSlug) &&
+      (await canManageClass(
+        user.id,
+        contest.courseSlug,
+        contest.semester,
+        role,
+      ));
+    if (!enrolled && !manager) {
+      state = 'forbidden';
+    } else if (
+      phaseOf(contest, newYorkDate(new Date())) !== 'ended' &&
+      !manager
+    ) {
+      state = 'not_yet';
+    } else {
+      const [table, entries] = await Promise.all([
+        loadLabTable(),
+        loadEntries(id),
+      ]);
+      const market = todayMarket(table);
+      const window = contestWindow(contest, market.periods);
+      if (!window || window.end - window.start < MIN_DAYS) {
+        state = 'too_short';
+      } else {
+        const { start, end } = window;
+        const rf = riskFree(table.factors, market.cashReturns);
+        const rows = standings(
+          contest,
+          market,
+          table.factors,
+          BENCHMARK_SYMBOL,
+          entries,
+        );
+        const random = randomPortfolios(
+          market,
+          start,
+          end,
+          UNIVERSE.map((l) => l.symbol),
+          rf,
+          RANDOM_COUNT,
+          RANDOM_SIZE,
+          seedOf(contest.id),
+        );
+        const spy = holdingStats(
+          market.prices[BENCHMARK_SYMBOL],
+          start,
+          end,
+          rf,
+          null,
+          252,
+          MIN_DAYS,
+        );
+        const n = Math.max(rows.length, 1);
+        review = {
+          days: end - start,
+          from: dayLabel(market.periods[start]),
+          to: dayLabel(market.periods[end]),
+          rfTotal: compoundRf(rf, start, end),
+          spy: {
+            totalReturn: spy.totalReturn,
+            volatility: spy.volatility,
+            sharpe: spy.sharpe,
+          },
+          points: rows.map((r) => ({
+            nickname: r.nickname,
+            mine: r.userId === user.id,
+            rank: r.rank,
+            status: r.status,
+            totalReturn: r.totalReturn,
+            volatility: r.volatility,
+            beta: r.beta,
+            sharpe: r.sharpe,
+            percentile:
+              r.sharpe === null ? null : percentileOf(random.sharpe, r.sharpe),
+          })),
+          bins: histogram(random.sharpe, 20),
+          randomCount: random.sharpe.length,
+          randomSize: RANDOM_SIZE,
+          medianRandom: random.sharpe.length
+            ? quantile(random.sharpe, 0.5)
+            : null,
+          luckyBest: random.sharpe.length
+            ? quantile(random.sharpe, n / (n + 1))
+            : null,
+        };
+      }
+    }
+  }
+} catch (e) {
+  console.error('[lab] contest_review_failed', e);
+  state = 'failed';
+}
+if (state === 'missing') Astro.response.status = 404;
+if (state === 'forbidden') Astro.response.status = 403;
+const MESSAGE: Record<Exclude<State, 'ok'>, string> = {
+  missing: 'That contest does not exist.',
+  forbidden: 'This contest is for another class.',
+  not_yet: `The review opens when the contest ends${contest ? ` on ${dayLabel(contest.endsOn)}` : ''}.`,
+  too_short: `The review needs at least ${MIN_DAYS} trading days of prices.`,
+  failed: 'The review is not available right now. Try again later.',
+};
+---
+
+<BaseLayout
+  title={contest ? `Review: ${contest.title} — Finance Lab` : 'Contest review'}
+>
+  <div class="mx-auto max-w-5xl px-4 py-12">
+    <p class="text-xs font-medium uppercase tracking-wide text-accent">
+      <a href="/lab" class="hover:underline">Finance Lab</a> ·
+      <a href="/lab/contests" class="hover:underline">Class contests</a>
+      {
+        contest && (
+          <>
+            {' '}
+            ·{' '}
+            <a href={`/lab/contests/${contest.id}`} class="hover:underline">
+              {contest.title}
+            </a>
+          </>
+        )
+      }
+    </p>
+    <h1 class="mt-1 text-3xl font-semibold tracking-tight">Class review</h1>
+    {
+      state !== 'ok' || !review ? (
+        <p class="mt-3 max-w-measure text-ink-muted">
+          {MESSAGE[state === 'ok' ? 'failed' : state]}
+        </p>
+      ) : (
+        <>
+          <p class="mt-3 max-w-measure text-ink-muted">
+            How the class did, {review.from} to {review.to} ({review.days}{' '}
+            trading days): risk against return, beta against return, and a
+            comparison with {review.randomCount.toLocaleString('en-US')}{' '}
+            portfolios picked at random. Each dot is one entry, by nickname.
+          </p>
+          <div class="mt-8">
+            <ContestReview client:visible {...review} />
+          </div>
+          <section class="mt-12">
+            <h2 class="text-xl font-semibold">Read more</h2>
+            <ul class="mt-3 space-y-1 text-sm">
+              <li>
+                <a
+                  href="/lessons/fin-3610/risk-return-statistics"
+                  class="text-accent underline"
+                >
+                  Risk and return statistics
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/lessons/fin-3610/capm-and-sml"
+                  class="text-accent underline"
+                >
+                  CAPM and the security market line
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/lessons/fin-3610/factor-models"
+                  class="text-accent underline"
+                >
+                  Factor models and market efficiency
+                </a>
+              </li>
+            </ul>
+          </section>
+        </>
+      )
+    }
+  </div>
+</BaseLayout>

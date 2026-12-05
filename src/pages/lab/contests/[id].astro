@@ -156,6 +156,25 @@ const STATUS = {
             </li>
           </ul>
 
+          {(phase === 'ended' || manager) && (
+            <p class="mt-4 text-sm">
+              <a
+                href={`/lab/contests/${contest.id}/review`}
+                class="font-medium text-accent underline"
+              >
+                See the class review
+              </a>
+              <span class="text-ink-muted">
+                {' '}
+                (risk, beta and luck against random portfolios
+                {phase === 'ended'
+                  ? ''
+                  : '; students see it when the contest ends'}
+                )
+              </span>
+            </p>
+          )}
+
           {okJoined && (
             <p
               role="status"

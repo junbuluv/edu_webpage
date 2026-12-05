@@ -71,7 +71,12 @@ Path aliases in `tsconfig.json`: `@components/*`, `@layouts/*`, `@lib/*`, `@cont
   averaging at least 50% invested (pure `contest.ts`). Classmates see
   nicknames; the class's staff see names and export a CSV. Contests and
   entries are purged 365 days after the end (`purge_old_lab_entries`,
-  disclosed in `/privacy`)
+  disclosed in `/privacy`). The class review (`/lab/contests/<id>/review`,
+  open to the class once the contest ends, to its staff any time) plots
+  volatility and beta against return with the contest's security market
+  line, counts entries that beat SPY, and ranks each Sharpe ratio against
+  1,000 random 10-asset buy-and-hold portfolios, seeded by the contest id so
+  every visit draws the same ones (pure `review.ts`; nicknames only)
 - Content schemas (frontmatter + quiz shape): `src/content/config.ts`
 - Visualizations: `src/components/viz/`
 - Quiz engine: `src/components/quiz/Quiz.tsx`. Grading is server-side:
@@ -792,9 +797,9 @@ TYPE` standalone first; on the re-paste it becomes a no-op (since
    `tutor/{request,lesson-context,prompt,provider-options,math-delims,errors,eval,remaining,stream,thinking}.ts` /
    `cases/{yield-curve,beta-sampling,wacc,union-pacific,dcf,random,pme}.ts` /
    `bonds/callable.ts` / `factors/ols.ts` / `clo/waterfall.ts` / `lbo/model.ts` /
-   `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe,contest}.ts`,
+   `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe,contest,review}.ts`,
    separate from the `@lib`-importing service-role modules. Keep that split
-   when adding testable logic. 431 tests as of 2026-12-05.
+   when adding testable logic. 435 tests as of 2026-12-05.
 4. `npm run build` — must compile cleanly. Build env needs at minimum:
    ```bash
    PUBLIC_SUPABASE_URL=https://placeholder.supabase.co \
