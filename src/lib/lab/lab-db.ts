@@ -70,10 +70,14 @@ export interface ContestRow extends Contest {
   courseSlug: string;
   semester: string;
   title: string;
+  kind: 'today' | 'replay';
+  /** History replay only, never sent to a student before they finish. */
+  replayStart: string | null;
+  replayMonths: number | null;
 }
 
 const CONTEST_COLUMNS =
-  'id, course_slug, semester, title, starts_on, ends_on, shorts_allowed, closed_at';
+  'id, course_slug, semester, title, starts_on, ends_on, shorts_allowed, closed_at, kind, replay_start, replay_months';
 
 function toContest(r: {
   id: string;
@@ -84,6 +88,9 @@ function toContest(r: {
   ends_on: string;
   shorts_allowed: boolean;
   closed_at: string | null;
+  kind: string;
+  replay_start: string | null;
+  replay_months: number | null;
 }): ContestRow {
   return {
     id: r.id,
@@ -94,6 +101,9 @@ function toContest(r: {
     endsOn: r.ends_on,
     shortsAllowed: r.shorts_allowed,
     closedAt: r.closed_at,
+    kind: r.kind === 'replay' ? 'replay' : 'today',
+    replayStart: r.replay_start,
+    replayMonths: r.replay_months,
   };
 }
 
@@ -145,13 +155,15 @@ export interface EntryRow {
   nickname: string;
   orders: StoredOrder[];
   updatedAt: string;
+  /** History replay: months revealed so far. */
+  progress: number;
 }
 
 /** Every entry of a contest; an entry with unreadable orders counts as empty. */
 export async function loadEntries(contestId: string): Promise<EntryRow[]> {
   const { data, error } = await getAdminClient()
     .from('lab_entries')
-    .select('user_id, nickname, orders, updated_at')
+    .select('user_id, nickname, orders, updated_at, replay_progress')
     .eq('contest_id', contestId);
   if (error) throw error;
   return data.map((r) => ({
@@ -159,6 +171,7 @@ export async function loadEntries(contestId: string): Promise<EntryRow[]> {
     nickname: r.nickname,
     orders: parseStoredOrders(r.orders) ?? [],
     updatedAt: r.updated_at,
+    progress: r.replay_progress,
   }));
 }
 

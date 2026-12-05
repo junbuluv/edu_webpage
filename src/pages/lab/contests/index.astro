@@ -21,6 +21,8 @@ let rows: {
   startsOn: string;
   endsOn: string;
   shortsAllowed: boolean;
+  kind: string;
+  months: number | null;
   phase: string;
   joined: string | null;
   canJoin: boolean;
@@ -40,6 +42,8 @@ try {
     startsOn: c.startsOn,
     endsOn: c.endsOn,
     shortsAllowed: c.shortsAllowed,
+    kind: c.kind,
+    months: c.replayMonths,
     phase: phaseOf(c, today),
     joined: joined.get(c.id) ?? null,
     canJoin: !joined.has(c.id) && joinError(c, today, true) === null,
@@ -106,6 +110,9 @@ const PHASE = { upcoming: 'Starts soon', running: 'Running', ended: 'Ended' };
                 </span>
               </div>
               <p class="mt-1 text-sm text-ink-muted">
+                {c.kind === 'replay'
+                  ? `History replay, ${c.months} hidden months · open `
+                  : ''}
                 {dayLabel(c.startsOn)} to {dayLabel(c.endsOn)}
                 {c.shortsAllowed ? ' · short sales allowed' : ''}
               </p>

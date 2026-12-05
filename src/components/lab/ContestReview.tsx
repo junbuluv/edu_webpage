@@ -16,7 +16,7 @@ import {
 import ChartFrame from '@components/viz/ChartFrame';
 
 // The class review of a finished contest: where entries sit on risk and on
-// beta, how many beat the S&P 500, and how their Sharpe ratios compare with
+// beta, how many beat the benchmark, and how their Sharpe ratios compare with
 // portfolios picked at random. Everything is computed on the server; this
 // only draws it. Nicknames only.
 
@@ -50,6 +50,10 @@ interface Props {
   randomSize: number;
   medianRandom: number | null;
   luckyBest: number | null;
+  /** "S&P 500" for today's market, "US stock market" for a history replay. */
+  benchmarkName: string;
+  /** "trading day" or "month". */
+  periodName: string;
 }
 
 // Round ticks (a step of 1, 2, 5, 10, 20 or 50 points) with room past the
@@ -94,6 +98,8 @@ export default function ContestReview({
   randomSize,
   medianRandom,
   luckyBest,
+  benchmarkName,
+  periodName,
 }: Props) {
   const me = points.find((p) => p.mine) ?? null;
   const beat = points.filter((p) => p.totalReturn > spy.totalReturn).length;
@@ -128,10 +134,10 @@ export default function ContestReview({
           {
             x: +(spy.volatility * 100).toFixed(2),
             y: +(spy.totalReturn * 100).toFixed(2),
-            name: 'S&P 500 (SPY)',
+            name: benchmarkName,
           },
         ];
-  // The security market line through cash (beta 0) and the S&P 500 (beta 1).
+  // The security market line through cash (beta 0) and the benchmark (beta 1).
   const betaXs = points.flatMap((p) => (p.beta === null ? [] : [p.beta]));
   // Half-step ticks with a little room past the outermost dots.
   const lo = Math.floor(Math.min(-0.5, ...betaXs) * 2 - 0.5) / 2;
@@ -159,14 +165,14 @@ export default function ContestReview({
         <ul className="mt-3 max-w-measure list-disc space-y-1 pl-5 text-sm">
           <li>
             {beat} of {points.length}{' '}
-            {points.length === 1 ? 'entry' : 'entries'} beat the S&amp;P 500,
-            which returned {pct(spy.totalReturn)} from {from} to {to}.
+            {points.length === 1 ? 'entry' : 'entries'} beat the {benchmarkName}
+            , which returned {pct(spy.totalReturn)} from {from} to {to}.
           </li>
           {classMedian !== null && medianRandom !== null && (
             <li>
               The class's median Sharpe ratio was {classMedian.toFixed(2)}; a
-              typical random portfolio of {randomSize} stocks and funds had{' '}
-              {medianRandom.toFixed(2)}.
+              typical random portfolio of {randomSize} picks from the contest
+              list had {medianRandom.toFixed(2)}.
             </li>
           )}
           {luckyBest !== null && (
@@ -196,8 +202,8 @@ export default function ContestReview({
           is better; the Sharpe ratio rewards both.
         </p>
         <ChartFrame
-          description={`Scatter chart: each entry's volatility per year (across) against its total return over the contest (up), with the S&P 500 as a separate marker${me ? ' and your entry highlighted' : ''}.`}
-          summary={`${points.length} entries. S&P 500: return ${pct(spy.totalReturn)}${spy.volatility === null ? '' : `, volatility ${(spy.volatility * 100).toFixed(1)}%`}.${me && me.volatility !== null ? ` You: return ${pct(me.totalReturn)}, volatility ${(me.volatility * 100).toFixed(1)}%.` : ''}`}
+          description={`Scatter chart: each entry's volatility per year (across) against its total return over the contest (up), with the ${benchmarkName} as a separate marker${me ? ' and your entry highlighted' : ''}.`}
+          summary={`${points.length} entries. ${benchmarkName}: return ${pct(spy.totalReturn)}${spy.volatility === null ? '' : `, volatility ${(spy.volatility * 100).toFixed(1)}%`}.${me && me.volatility !== null ? ` You: return ${pct(me.totalReturn)}, volatility ${(me.volatility * 100).toFixed(1)}%.` : ''}`}
         >
           <div className="mt-3 h-72">
             <ResponsiveContainer>
@@ -241,7 +247,7 @@ export default function ContestReview({
                   isAnimationActive={false}
                 />
                 <Scatter
-                  name="S&P 500 (SPY)"
+                  name={benchmarkName}
                   data={spyPoint}
                   fill="var(--chart-3)"
                   shape="diamond"
@@ -268,12 +274,12 @@ export default function ContestReview({
         </h2>
         <p className="mt-1 max-w-measure text-sm text-ink-muted">
           The line is the security market line for this contest: what the CAPM
-          says a portfolio with that beta should have earned, given the S&amp;P
-          500's return. Dots above it beat the CAPM (positive alpha); dots below
-          fell short.
+          says a portfolio with that beta should have earned, given the{' '}
+          {benchmarkName}'s return. Dots above it beat the CAPM (positive
+          alpha); dots below fell short.
         </p>
         <ChartFrame
-          description="Scatter chart: each entry's beta against the S&P 500 (across) and total return over the contest (up), with the security market line through cash at beta 0 and the S&P 500 at beta 1."
+          description={`Scatter chart: each entry's beta against the ${benchmarkName} (across) and total return over the contest (up), with the security market line through cash at beta 0 and the ${benchmarkName} at beta 1.`}
           summary={`Security market line: ${pct(rfTotal)} at beta 0, ${pct(spy.totalReturn)} at beta 1.${me && me.beta !== null ? ` You: beta ${me.beta.toFixed(2)}, return ${pct(me.totalReturn)}, ${me.totalReturn * 100 >= sml(me.beta) ? 'above' : 'below'} the line.` : ''}`}
         >
           <div className="mt-3 h-72">
@@ -292,7 +298,7 @@ export default function ContestReview({
                   fontSize={12}
                   tickFormatter={(v: number) => v.toFixed(1)}
                   label={{
-                    value: 'beta against the S&P 500',
+                    value: `beta against the ${benchmarkName}`,
                     position: 'insideBottom',
                     offset: -14,
                     fontSize: 12,
@@ -348,10 +354,9 @@ export default function ContestReview({
         </h2>
         <p className="mt-1 max-w-measure text-sm text-ink-muted">
           {randomCount.toLocaleString('en-US')} portfolios, each {randomSize}{' '}
-          stocks and funds from the contest list picked at random, equal amounts
-          bought on the first day and held. The bars count how many reached each
-          Sharpe ratio. Over {days} trading days, chance alone spreads results
-          this widely.
+          picks from the contest list chosen at random, equal amounts bought at
+          the start and held. The bars count how many reached each Sharpe ratio.
+          Over {days} {periodName}s, chance alone spreads results this widely.
         </p>
         <ChartFrame
           description={`Histogram: how many of ${randomCount} random portfolios reached each range of Sharpe ratio${me ? ', with the bar holding your Sharpe ratio highlighted' : ''}.`}

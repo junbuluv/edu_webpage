@@ -23,7 +23,7 @@ export function seedOf(text: string): number {
  * `count` portfolios of `size` assets drawn at random (no repeats) from the
  * listed ones with a price on the first day: equal dollar amounts bought at
  * the close of period `start` and held to `end`. Returns each one's total
- * return and Sharpe ratio (per year from daily returns, over `rf`), sorted.
+ * return and Sharpe ratio (per year, over `rf`), sorted.
  */
 export function randomPortfolios(
   market: Market,
@@ -34,6 +34,7 @@ export function randomPortfolios(
   count: number,
   size: number,
   seed: number,
+  periodsPerYear = 252,
 ): { totalReturn: number[]; sharpe: number[] } {
   // Each asset's price relative to the first day, missing prices carried.
   const levels: number[][] = [];
@@ -64,7 +65,7 @@ export function randomPortfolios(
     const values = levels[0].map(
       (_, t) => pool.slice(0, k).reduce((s, i) => s + levels[i][t], 0) / k,
     );
-    const m = metrics(values, values, cash, 252, 3);
+    const m = metrics(values, values, cash, periodsPerYear, 3);
     totalReturn.push(m.totalReturn);
     if (m.sharpe !== null) sharpe.push(m.sharpe);
   }

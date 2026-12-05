@@ -76,7 +76,18 @@ Path aliases in `tsconfig.json`: `@components/*`, `@layouts/*`, `@lib/*`, `@cont
   volatility and beta against return with the contest's security market
   line, counts entries that beat SPY, and ranks each Sharpe ratio against
   1,000 random 10-asset buy-and-hold portfolios, seeded by the contest id so
-  every visit draws the same ones (pure `review.ts`; nicknames only)
+  every visit draws the same ones (pure `review.ts`; nicknames only).
+  History replay challenges are contests of kind `replay`
+  (`lab_contests.kind`, `replay_start` YYYY-MM, `replay_months` 12/24/36/60):
+  the stretch of `replay.json` is masked to "Month 0 … Month N" with every
+  price rebased to 100 (`replay-contest.ts`). The server holds the clock
+  (`lab_entries.replay_progress`; `/api/lab/contests/replay` places orders
+  and advances) and sends only the months a student has reached; the real
+  dates appear at the last month. Classmates' results stay hidden from a
+  student until they finish (`canSeeResults`); the board ranks finished
+  entries by monthly Sharpe after 12 months. `contest-standings.ts` computes
+  standings for both kinds for the page, the CSV and the review. Known limit:
+  `replay.json` is public, so a student who writes code could find the dates
 - Content schemas (frontmatter + quiz shape): `src/content/config.ts`
 - Visualizations: `src/components/viz/`
 - Quiz engine: `src/components/quiz/Quiz.tsx`. Grading is server-side:
@@ -797,9 +808,9 @@ TYPE` standalone first; on the re-paste it becomes a no-op (since
    `tutor/{request,lesson-context,prompt,provider-options,math-delims,errors,eval,remaining,stream,thinking}.ts` /
    `cases/{yield-curve,beta-sampling,wacc,union-pacific,dcf,random,pme}.ts` /
    `bonds/callable.ts` / `factors/ols.ts` / `clo/waterfall.ts` / `lbo/model.ts` /
-   `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe,contest,review}.ts`,
+   `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe,contest,review,replay-contest}.ts`,
    separate from the `@lib`-importing service-role modules. Keep that split
-   when adding testable logic. 435 tests as of 2026-12-05.
+   when adding testable logic. 441 tests as of 2026-12-05.
 4. `npm run build` — must compile cleanly. Build env needs at minimum:
    ```bash
    PUBLIC_SUPABASE_URL=https://placeholder.supabase.co \

@@ -240,6 +240,9 @@ export type Database = {
           created_by: string | null;
           created_at: string;
           closed_at: string | null;
+          kind: string;
+          replay_start: string | null;
+          replay_months: number | null;
         };
         Insert: {
           id?: string;
@@ -252,6 +255,9 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           closed_at?: string | null;
+          kind?: string;
+          replay_start?: string | null;
+          replay_months?: number | null;
         };
         Update: {
           id?: string;
@@ -264,6 +270,9 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           closed_at?: string | null;
+          kind?: string;
+          replay_start?: string | null;
+          replay_months?: number | null;
         };
         Relationships: [];
       };
@@ -275,6 +284,7 @@ export type Database = {
           orders: Json;
           joined_at: string;
           updated_at: string;
+          replay_progress: number;
         };
         Insert: {
           contest_id: string;
@@ -283,6 +293,7 @@ export type Database = {
           orders?: Json;
           joined_at?: string;
           updated_at?: string;
+          replay_progress?: number;
         };
         Update: {
           contest_id?: string;
@@ -291,6 +302,7 @@ export type Database = {
           orders?: Json;
           joined_at?: string;
           updated_at?: string;
+          replay_progress?: number;
         };
         Relationships: [];
       };

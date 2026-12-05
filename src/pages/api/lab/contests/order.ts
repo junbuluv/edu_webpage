@@ -49,6 +49,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   try {
     const contest = await loadContest(contestId);
     if (!contest) return json(404, { error: 'That contest does not exist.' });
+    if (contest.kind !== 'today') {
+      return json(409, { error: 'Use the challenge desk for this contest.' });
+    }
     const now = new Date();
     if (phaseOf(contest, newYorkDate(now)) === 'ended') {
       return json(409, { error: 'This contest has ended.' });
