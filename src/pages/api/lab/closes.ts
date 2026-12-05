@@ -18,12 +18,15 @@ export const GET: APIRoute = async () => {
       .select('day, closes')
       .order('day');
     if (error) throw error;
+    // An empty table is about to be filled by the cron; recheck soon.
     return json(
       toTable(
         data.map((r) => ({ day: r.day, closes: r.closes as Closes })),
         SYMBOLS,
       ),
-      'public, s-maxage=3600, stale-while-revalidate=86400',
+      data.length > 0
+        ? 'public, s-maxage=3600, stale-while-revalidate=86400'
+        : 'public, s-maxage=60',
     );
   } catch (error) {
     console.error('[lab] closes_unavailable', error);
