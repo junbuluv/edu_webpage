@@ -154,6 +154,16 @@ const PHASE = { upcoming: 'Starts soon', running: 'Running', ended: 'Ended' };
                   </a>
                 </p>
               )}
+              {c.phase === 'ended' && (
+                <p class="mt-2 text-sm">
+                  <a
+                    href={`/lab/contests/${c.id}/review`}
+                    class="text-accent underline"
+                  >
+                    Class review
+                  </a>
+                </p>
+              )}
             </li>
           ))}
         </ul>

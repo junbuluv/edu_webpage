@@ -264,6 +264,8 @@ export interface Standing {
   vsBenchmark: number;
   volatility: number | null;
   sharpe: number | null;
+  /** Against the benchmark, from daily returns. */
+  beta: number | null;
   maxDrawdown: number;
   alpha3: number | null;
   tAlpha3: number | null;
@@ -331,6 +333,7 @@ export function standings(
       vsBenchmark: m.totalReturn - m.benchmarkReturn,
       volatility: m.volatility,
       sharpe: m.sharpe,
+      beta: m.beta,
       maxDrawdown: m.maxDrawdown,
       alpha3: ff3?.alpha ?? null,
       tAlpha3: ff3?.tAlpha ?? null,
