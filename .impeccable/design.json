@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-11-15T21:36:22.095Z",
-  "title": "Design System: Baruch Econ & Finance Studio",
+  "title": "Design System: Baruch Finance Studio",
   "extensions": {
     "colorMeta": {
       "ink": {
@@ -501,7 +501,7 @@
       "kind": "nav",
       "refersTo": "header",
       "description": "Baruch Blue bar with the site name and Sky Soft links.",
-      "html": "<header class=\"ds-header\"><span class=\"ds-header-name\">Baruch Econ &amp; Finance Studio</span><nav class=\"ds-header-nav\"><a href=\"#\">Courses</a><a href=\"#\">Practice</a><a href=\"#\">Dashboard</a></nav></header>",
+      "html": "<header class=\"ds-header\"><span class=\"ds-header-name\">Baruch Finance Studio</span><nav class=\"ds-header-nav\"><a href=\"#\">Courses</a><a href=\"#\">Practice</a><a href=\"#\">Dashboard</a></nav></header>",
       "css": ".ds-header { font-family: \"Figtree Variable\", \"Avenir Next\", Avenir, ui-sans-serif, system-ui, sans-serif; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: rgb(var(--brand)); border-bottom: 1px solid rgb(var(--brand-sky) / 0.25); padding: 12px 16px; } .ds-header-name { color: #fff; font-weight: 600; } .ds-header-nav { display: flex; gap: 12px; font-size: 0.875rem; } .ds-header-nav a { color: rgb(var(--brand-sky-soft)); text-decoration: none; } .ds-header-nav a:hover { color: #fff; } .ds-header-nav a:focus-visible { outline: 2px solid rgb(var(--brand-sky)); outline-offset: 2px; }"
     },
     {

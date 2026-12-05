@@ -1,4 +1,4 @@
-# Baruch Econ & Finance Studio
+# Baruch Finance Studio
 
 Interactive lessons for **FIN 3610, Corporate Finance**, at Baruch College.
 Each lesson states the equation, explains the intuition, then lets the student

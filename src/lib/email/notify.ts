@@ -9,7 +9,7 @@
 
 import { getAdminClient, listAllAuthUsers } from '@lib/supabase/admin';
 
-const FROM = 'Baruch Econ & Finance Studio <noreply@baruchfinance.com>';
+const FROM = 'Baruch Finance Studio <noreply@baruchfinance.com>';
 const SITE = 'https://baruchfinance.com';
 
 async function sendEmail(args: {

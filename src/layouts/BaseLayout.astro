@@ -13,9 +13,9 @@ interface Props {
 
 const {
   title,
-  description = 'Interactive Economics & Finance lessons for undergraduates.',
+  description = 'Interactive finance lessons for undergraduates.',
 } = Astro.props;
-const SITE_NAME = 'Baruch Econ & Finance Studio';
+const SITE_NAME = 'Baruch Finance Studio';
 const user = Astro.locals.user;
 const profile = Astro.locals.profile;
 const supabase = Astro.locals.supabase;
@@ -72,14 +72,14 @@ const navLink = `text-brand-sky-soft hover:text-white ${onBlueFocus}`;
           class={`font-semibold text-lg tracking-tight text-white ${onBlueFocus}`}
         >
           <span class="sm:hidden">Baruch Studio</span>
-          <span class="hidden sm:inline">Baruch Econ &amp; Finance Studio</span>
+          <span class="hidden sm:inline">Baruch Finance Studio</span>
         </a>
         <nav
           class="hidden items-center gap-3 text-sm xl:flex"
           aria-label="Primary navigation"
         >
           <a href="/fin-3610" class={navLink}>FIN 3610</a>
-          <a href="/lab" class={navLink}>Lab</a>
+          <a href="/lab" class={navLink}>Finance Lab</a>
           <a href="/practice" class={navLink}>Practice</a>
           {
             user ? (
@@ -135,7 +135,9 @@ const navLink = `text-brand-sky-soft hover:text-white ${onBlueFocus}`;
             <a class="rounded px-3 py-2 hover:bg-slate-50" href="/fin-3610"
               >FIN 3610</a
             >
-            <a class="rounded px-3 py-2 hover:bg-slate-50" href="/lab">Lab</a>
+            <a class="rounded px-3 py-2 hover:bg-slate-50" href="/lab"
+              >Finance Lab</a
+            >
             <a class="rounded px-3 py-2 hover:bg-slate-50" href="/practice"
               >Practice</a
             >
@@ -207,7 +209,7 @@ const navLink = `text-brand-sky-soft hover:text-white ${onBlueFocus}`;
       <div
         class="mx-auto max-w-6xl px-4 flex flex-wrap items-center justify-between gap-3"
       >
-        <span>© {new Date().getFullYear()} Baruch Econ & Finance Studio</span>
+        <span>© {new Date().getFullYear()} Baruch Finance Studio</span>
         <nav class="flex flex-wrap gap-x-4 gap-y-2">
           <a href="/privacy" class="hover:text-ink">Privacy</a>
           <a href="/terms" class="hover:text-ink">Terms</a>

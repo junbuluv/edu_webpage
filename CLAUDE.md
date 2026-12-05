@@ -1,7 +1,8 @@
 # Project memory for Claude Code
 
-This is **Baruch Econ & Finance Studio**, an interactive Economics & Finance education site for
-undergraduates. Lessons are MDX with embedded React-island simulations;
+This is **Baruch Finance Studio** (renamed from Baruch Econ & Finance Studio
+on 2026-12-05; no economics labels remain), an interactive finance education
+site for undergraduates. Lessons are MDX with embedded React-island simulations;
 quizzes are JSON; progress + auth live in Supabase. Public repo at
 <https://github.com/junbuluv/edu_webpage>.
 
@@ -31,7 +32,8 @@ Path aliases in `tsconfig.json`: `@components/*`, `@layouts/*`, `@lib/*`, `@cont
   `src/lib/cases/content.test.ts` fails on a case whose lesson or quiz slug
   names no file, or whose optional `extensionOf` names no case
 - Quizzes: `src/content/quizzes/<slug>.json`
-- Lab (2026-12-05): public paper trading at `/lab`, linked in the header
+- Finance Lab (2026-12-05; the label is "Finance Lab", the address stays
+  `/lab`): public paper trading, linked in the header
   and the home hero next to the course. Not a course: no slug in
   `COURSE_SLUGS`, no sign-in, no progress tracking. Portfolios live only in
   the visitor's localStorage (`edu_web:lab_*`, parsed by
@@ -794,7 +796,7 @@ in a scratch project and confirm RLS still blocks cross-user reads.
 ## Tone for content
 
 Direct, mathematical when useful, no AI-pitch padding. The audience is
-undergrads in an econ/finance class. Lead with the equation, then the
+undergrads in a finance class. Lead with the equation, then the
 intuition, then the simulation. Avoid em-dashes everywhere and rule-of-three
 filler.
 
