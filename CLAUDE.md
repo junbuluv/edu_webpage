@@ -31,6 +31,31 @@ Path aliases in `tsconfig.json`: `@components/*`, `@layouts/*`, `@lib/*`, `@cont
   `src/lib/cases/content.test.ts` fails on a case whose lesson or quiz slug
   names no file, or whose optional `extensionOf` names no case
 - Quizzes: `src/content/quizzes/<slug>.json`
+- Lab (2026-12-05): public paper trading at `/lab`, linked in the header
+  and the home hero next to the course. Not a course: no slug in
+  `COURSE_SLUGS`, no sign-in, no progress tracking. Portfolios live only in
+  the visitor's localStorage (`edu_web:lab_*`, parsed by
+  `src/lib/lab/storage.ts`; bad data means a fresh start). `/lab/replay`
+  trades Ken French monthly value-weighted portfolios (market, 10
+  industries, 4 size/value corners) from July 1926; `src/lib/lab/replay.json`
+  is built by `scripts/lab/replay-data.ts` from downloads that are not
+  committed. `/lab/today` trades 87 US stocks and funds (`universe.ts`) at
+  end-of-day closes from Massive's free tier, which is for individual use;
+  the owner chose it knowingly, and removing `MASSIVE_API_KEY` turns it off.
+  A daily cron (`/api/cron/lab-prices`) fills `lab_daily_closes` (one row
+  per day, closes as JSON, rescaled for splits; ordering logic in the pure
+  `update.ts`); `/api/lab/closes` serves it CDN-cached. The engine
+  (`portfolio.ts`: buy dollars, sell a fraction, so a split never breaks a
+  saved portfolio) and the statistics (`metrics.ts`, beta via
+  `factors/ols.ts`) are pure and unit-tested; the shared UI is
+  `src/components/lab/TradingDesk.tsx`. Short sales are an advanced option
+  with broker-style margin rules in `portfolio.ts` (positions at most 2x
+  equity; below 25% a margin call closes everything; zero equity closes the
+  account). `factors.ts` fits 1-, 3- and 5-factor alphas for the portfolio
+  and each holding: monthly factors come from `replay.json`, daily ones from
+  `lab_daily_factors`, filled weekly by `/api/cron/lab-factors` from the Ken
+  French daily zips (owner-cleared 2026-12-05 to store and serve with credit;
+  the library runs about two months behind, so recent days have no factors)
 - Content schemas (frontmatter + quiz shape): `src/content/config.ts`
 - Visualizations: `src/components/viz/`
 - Quiz engine: `src/components/quiz/Quiz.tsx`. Grading is server-side:
@@ -583,8 +608,13 @@ TYPE` standalone first; on the re-paste it becomes a no-op (since
   Production; Preview may leave it unset because auth callbacks fall back to
   Vercel's deployment URL. Production only: `CRON_SECRET` (sensitive, 16+
   characters; Vercel sends it as a bearer token to the daily
-  `/api/cron/archive-upload-cleanup`, which rejects every run without it)
-  and `RESEND_API_KEY` (admin alert email, fail-open). `AI_GATEWAY_API_KEY`
+  `/api/cron/archive-upload-cleanup`, which rejects every run without it),
+  `RESEND_API_KEY` (admin alert email, fail-open) and `MASSIVE_API_KEY`
+  (sensitive; the Lab's end-of-day prices; unset = the today's-market page
+  says prices are not available). Run a cron by hand with
+  `vercel crons run <path>` from a scratch folder linked to `edu-webpage`
+  (delete it after: linking writes a token to `.env.local`).
+  `AI_GATEWAY_API_KEY`
   (optional; turns on the lesson tutor) is a sensitive var on Production and
   Preview only, since Vercel doesn't allow sensitive vars in Development.
   Server env vars are inlined at build time, so redeploy after changing any
@@ -745,9 +775,10 @@ TYPE` standalone first; on the re-paste it becomes a no-op (since
    `theme/contrast.ts` / `chart/series-color.ts` / `animation/typing-limit.ts` /
    `tutor/{request,lesson-context,prompt,provider-options,math-delims,errors,eval,remaining,stream,thinking}.ts` /
    `cases/{yield-curve,beta-sampling,wacc,union-pacific,dcf,random,pme}.ts` /
-   `bonds/callable.ts` / `factors/ols.ts` / `clo/waterfall.ts` / `lbo/model.ts`,
+   `bonds/callable.ts` / `factors/ols.ts` / `clo/waterfall.ts` / `lbo/model.ts` /
+   `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe}.ts`,
    separate from the `@lib`-importing service-role modules. Keep that split
-   when adding testable logic. 383 tests as of 2026-11-26.
+   when adding testable logic. 423 tests as of 2026-12-05.
 4. `npm run build` — must compile cleanly. Build env needs at minimum:
    ```bash
    PUBLIC_SUPABASE_URL=https://placeholder.supabase.co \

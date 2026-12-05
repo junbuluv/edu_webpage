@@ -7,6 +7,7 @@ import {
   levels,
   monthKeys,
   monthLabel,
+  replayFactors,
   replayMarket,
   type ReplayData,
 } from './replay.ts';
@@ -56,4 +57,21 @@ test('the replay market compounds the stored returns', () => {
   const last = market.prices[BENCHMARK_ID][n - 1]!;
   assert.ok(Math.abs(last / product - 1) < 1e-9);
   assert.equal(market.cashReturns[5], data.rf[5] / 100);
+});
+
+test('replay factors: decimals on the replay months, 5-factor from July 1963', () => {
+  const f = replayFactors(data);
+  const months = replayMarket(data).periods;
+  assert.equal(f.mktRf3.length, months.length);
+  assert.equal(f.mktRf3[0], data.factors.ff3.mktRf[0] / 100);
+  const at1963 = months.indexOf('1963-07');
+  assert.equal(f.rmw[at1963 - 1], null);
+  assert.equal(f.rmw[at1963], data.factors.ff5.rmw[0] / 100);
+  assert.equal(f.cma.at(-1), data.factors.ff5.cma.at(-1)! / 100);
+  // The market return is the 3-factor Mkt-RF plus the T-bill rate.
+  assert.ok(
+    Math.abs(
+      data.assets[0].returns[9] - (data.factors.ff3.mktRf[9] + data.rf[9]),
+    ) < 0.011,
+  );
 });

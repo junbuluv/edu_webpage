@@ -1,9 +1,10 @@
 // Builds src/lib/lab/replay.json for the Lab's "Trade through history" page:
 // monthly returns, July 1926 through the latest month in the files, of the
 // US stock market, the 10 industry portfolios, and the four corner
-// size/value portfolios, plus the one-month T-bill rate.
+// size/value portfolios, plus the one-month T-bill rate and the Fama-French
+// 3-factor (from 1926) and 5-factor (from July 1963) factor returns.
 //
-// WHERE: terminal, repo root. Download and unzip these three files from Ken
+// WHERE: terminal, repo root. Download and unzip these four files from Ken
 // French's data library. Never commit the raw files; the repo is public. The
 // project owner cleared (2026-11-25) committing monthly series derived from
 // the library, with its credit, link and copyright line:
@@ -11,9 +12,11 @@
 //     F-F_Research_Data_Factors_CSV.zip
 //     10_Industry_Portfolios_CSV.zip
 //     6_Portfolios_2x3_CSV.zip
+//     F-F_Research_Data_5_Factors_2x3_CSV.zip
 // then pass the CSV paths in that order, and the download date:
 //   node scripts/lab/replay-data.ts F-F_Research_Data_Factors.csv \
-//     10_Industry_Portfolios.csv 6_Portfolios_2x3.csv 2026-12-05
+//     10_Industry_Portfolios.csv 6_Portfolios_2x3.csv \
+//     F-F_Research_Data_5_Factors_2x3.csv 2026-12-05
 //
 // Portfolio returns are value-weighted. The market is Mkt-RF + RF. Returns
 // are in percent per month, rounded to 2 decimals.
@@ -25,9 +28,12 @@ const OUT = fileURLToPath(
   new URL('../../src/lib/lab/replay.json', import.meta.url),
 );
 
-const [factorsPath, industriesPath, sizeValuePath, retrieved] =
+const [factorsPath, industriesPath, sizeValuePath, fivePath, retrieved] =
   process.argv.slice(2);
-assert.ok(factorsPath && industriesPath && sizeValuePath, 'pass three CSVs');
+assert.ok(
+  factorsPath && industriesPath && sizeValuePath && fivePath,
+  'pass four CSVs',
+);
 assert.match(retrieved ?? '', /^\d{4}-\d{2}-\d{2}$/, 'pass the download date');
 
 type Section = { header: string[]; months: string[]; rows: number[][] };
@@ -79,7 +85,13 @@ const sizeValue = monthly(
   sizeValuePath,
   'Average Value Weighted Returns -- Monthly',
 );
+const five = monthly(fivePath, null);
 assert.deepEqual(factors.header, ['Mkt-RF', 'SMB', 'HML', 'RF']);
+assert.deepEqual(five.header, ['Mkt-RF', 'SMB', 'HML', 'RMW', 'CMA', 'RF']);
+// The 5-factor file starts later and must end in the same month.
+const fiveAt = factors.months.indexOf(five.months[0]);
+assert.ok(fiveAt > 0, 'the 5-factor file starts outside the 3-factor one');
+assert.deepEqual(five.months, factors.months.slice(fiveAt));
 for (const s of [industries, sizeValue]) {
   assert.deepEqual(s.months, factors.months, 'files cover different months');
 }
@@ -128,7 +140,7 @@ const CORNERS: [string, string, string][] = [
 const mktRf = factors.rows.map((r) => r[0]);
 const rf = factors.rows.map((r) => r[3]);
 const copyright = copyrightOf(factorsPath);
-for (const p of [industriesPath, sizeValuePath]) {
+for (const p of [industriesPath, sizeValuePath, fivePath]) {
   assert.equal(copyrightOf(p), copyright, 'copyright lines differ');
 }
 
@@ -141,11 +153,28 @@ const data = {
     'Fama/French 3 Factors (market = Mkt-RF + RF; RF = one-month T-bill)',
     '10 Industry Portfolios, value-weighted',
     '6 Portfolios Formed on Size and Book-to-Market (2 x 3), value-weighted',
+    'Fama/French 5 Factors (2x3)',
   ],
   retrieved,
   units: 'percent per month',
   start: factors.months[0],
   rf: rf.map(round2),
+  factors: {
+    ff3: {
+      start: factors.months[0],
+      mktRf: column(factors, 'Mkt-RF'),
+      smb: column(factors, 'SMB'),
+      hml: column(factors, 'HML'),
+    },
+    ff5: {
+      start: five.months[0],
+      mktRf: column(five, 'Mkt-RF'),
+      smb: column(five, 'SMB'),
+      hml: column(five, 'HML'),
+      rmw: column(five, 'RMW'),
+      cma: column(five, 'CMA'),
+    },
+  },
   assets: [
     {
       id: 'market',

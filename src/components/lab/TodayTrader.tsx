@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dayLabel, todayMarket, type PriceTable } from '@lib/lab/closes';
+import type { FactorSeries } from '@lib/lab/factors';
 import { parseSave, STARTING_CASH, type Save } from '@lib/lab/storage';
 import { BENCHMARK_SYMBOL, UNIVERSE } from '@lib/lab/universe';
 import type { Order } from '@lib/lab/portfolio';
@@ -14,10 +15,14 @@ const STORAGE_KEY = 'edu_web:lab_today';
 const isDay = (k: string) => /^\d{4}-\d{2}-\d{2}$/.test(k);
 const BENCHMARK = { id: BENCHMARK_SYMBOL, name: 'S&P 500 (SPY)' };
 
+type Table = PriceTable & {
+  factors: FactorSeries | null;
+  factorsThrough: string | null;
+};
 type Load =
   | { state: 'loading' }
   | { state: 'failed' }
-  | { state: 'ready'; table: PriceTable };
+  | { state: 'ready'; table: Table };
 
 export default function TodayTrader() {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
@@ -34,7 +39,7 @@ export default function TodayTrader() {
     }
     fetch('/api/lab/closes')
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
-      .then((table: PriceTable) => setLoad({ state: 'ready', table }))
+      .then((table: Table) => setLoad({ state: 'ready', table }))
       .catch(() => setLoad({ state: 'failed' }));
   }, []);
 
@@ -176,6 +181,14 @@ export default function TodayTrader() {
         minReturns={20}
         periodName="trading day"
         periodLabel={dayLabel}
+        factors={load.table.factors}
+        factorNote={
+          load.table.factorsThrough
+            ? `Daily factors from the Ken French Data Library, published through ${dayLabel(load.table.factorsThrough)}, about two months behind; later days are left out.`
+            : 'The daily factors from the Ken French Data Library have not been loaded yet.'
+        }
+        shortsOn={save.shorts ?? false}
+        onShortsChange={(on) => persist({ ...save, shorts: on })}
       />
     </div>
   );

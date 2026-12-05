@@ -14,6 +14,8 @@ export interface Save {
   current?: string;
   cash: number;
   orders: Order[];
+  /** The advanced option: new short sales allowed. */
+  shorts?: boolean;
 }
 
 const MAX_ORDERS = 5000;
@@ -33,10 +35,14 @@ function parseOrder(
   if (typeof asset !== 'string' || !/^[A-Za-z0-9.-]{1,20}$/.test(asset)) {
     return null;
   }
-  if (side === 'buy' && positive(x.dollars)) {
+  if ((side === 'buy' || side === 'short') && positive(x.dollars)) {
     return { at, asset, side, dollars: x.dollars };
   }
-  if (side === 'sell' && positive(x.fraction) && x.fraction <= 1) {
+  if (
+    (side === 'sell' || side === 'cover') &&
+    positive(x.fraction) &&
+    x.fraction <= 1
+  ) {
     return { at, asset, side, fraction: x.fraction };
   }
   return null;
@@ -52,7 +58,8 @@ export function parseSave(
   isPeriod: (key: string) => boolean,
 ): Save | null {
   if (!isObject(raw) || raw.v !== 1) return null;
-  const { start, current, cash, orders } = raw;
+  const { start, current, cash, orders, shorts } = raw;
+  if (shorts !== undefined && typeof shorts !== 'boolean') return null;
   if (typeof start !== 'string' || !isPeriod(start)) return null;
   if (
     current !== undefined &&
@@ -75,5 +82,6 @@ export function parseSave(
     ...(current !== undefined ? { current } : {}),
     cash,
     orders: parsed,
+    ...(shorts !== undefined ? { shorts } : {}),
   };
 }

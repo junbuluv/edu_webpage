@@ -22,6 +22,20 @@ test('a valid save round-trips', () => {
   assert.equal(current, '2000-06');
 });
 
+test('short sales and the advanced setting are kept', () => {
+  const withShorts = {
+    ...good,
+    shorts: true,
+    orders: [
+      ...good.orders,
+      { at: '2000-04', asset: 'energy', side: 'short', dollars: 10_000 },
+      { at: '2000-05', asset: 'energy', side: 'cover', fraction: 1 },
+    ],
+  };
+  assert.deepEqual(parseSave(withShorts, isMonth), withShorts);
+  assert.equal(parseSave({ ...good, shorts: 'yes' }, isMonth), null);
+});
+
 test('anything malformed means a fresh start', () => {
   const bad: unknown[] = [
     null,
@@ -55,7 +69,7 @@ test('anything malformed means a fresh start', () => {
     },
     {
       ...good,
-      orders: [{ at: '2000-02', asset: 'tech', side: 'short', dollars: 1 }],
+      orders: [{ at: '2000-02', asset: 'tech', side: 'borrow', dollars: 1 }],
     },
   ];
   for (const raw of bad) assert.equal(parseSave(raw, isMonth), null);

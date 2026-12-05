@@ -32,8 +32,9 @@ const lastMonth = monthLabel(monthKeys(data.start, data.rf.length).at(-1)!);
         size-and-value group.
       </li>
       <li>
-        You can buy with cash you have and sell what you hold. No borrowing,
-        short sales or trading costs.
+        You can buy with cash you have and sell what you hold. An advanced
+        option adds short sales within margin limits. No trading costs; short
+        sale proceeds held as cash earn the T-bill rate too.
       </li>
       <li>
         Hindsight helps if you pick a famous year. Try one you know little
@@ -53,9 +54,13 @@ const lastMonth = monthLabel(monthKeys(data.start, data.rf.length).at(-1)!);
           href={data.sourceUrl}
           class="text-accent underline hover:text-accent-strong"
           >{data.source}</a
-        >: the Fama/French 3 factors (market and one-month T-bill), the 10
-        industry portfolios, and the four corner portfolios of the 2 x 3 sort on
-        size and book-to-market. Retrieved {data.retrieved}. {data.copyright}.
+        >: the Fama/French 3 factors (market, size, value and the one-month
+        T-bill) and 5 factors (from July 1963, adding profitability and
+        investment), the 10 industry portfolios, and the four corner portfolios
+        of the 2 x 3 sort on size and book-to-market. Retrieved {
+          data.retrieved
+        }.
+        {data.copyright}.
       </p>
     </section>
   </div>

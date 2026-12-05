@@ -4094,6 +4094,22 @@ create table if not exists public.lab_daily_closes (
 alter table public.lab_daily_closes enable row level security;
 
 -- =========================================================================
+-- lab_daily_factors --- one row per trading day of Fama-French daily factor
+-- returns for the Lab's today's-market statistics (2026-12-05). `factors`
+-- holds the Ken French Data Library's values in percent (mktRf3, smb3, hml3,
+-- rf from the 3-factor file; mktRf5, smb5, hml5, rmw, cma from the 5-factor
+-- file). Written weekly by /api/cron/lab-factors with the service role and
+-- read only through /api/lab/closes; no client policies or privileges. Market
+-- data, no personal data; rows older than 400 days are deleted.
+-- =========================================================================
+create table if not exists public.lab_daily_factors (
+  day        date primary key,
+  factors    jsonb not null,
+  fetched_at timestamptz not null default now()
+);
+alter table public.lab_daily_factors enable row level security;
+
+-- =========================================================================
 -- Client privileges
 --
 -- RLS governs rows but does not protect TRUNCATE, REFERENCES, or TRIGGER.
@@ -4116,7 +4132,8 @@ revoke all privileges on table
   public.archive_papers,
   public.archive_quizzes,
   public.tutor_messages,
-  public.lab_daily_closes
+  public.lab_daily_closes,
+  public.lab_daily_factors
 from anon, authenticated, service_role;
 
 grant select, insert, update, delete on table
@@ -4135,7 +4152,8 @@ grant select, insert, update, delete on table
   public.archive_papers,
   public.archive_quizzes,
   public.tutor_messages,
-  public.lab_daily_closes
+  public.lab_daily_closes,
+  public.lab_daily_factors
 to service_role;
 revoke update on table public.workshop_attendance from service_role;
 revoke update, delete on table public.terms_acceptances from service_role;
