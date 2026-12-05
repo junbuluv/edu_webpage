@@ -228,6 +228,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      lab_daily_factors: {
+        Row: {
+          day: string;
+          factors: Json;
+          fetched_at: string;
+        };
+        Insert: {
+          day: string;
+          factors: Json;
+          fetched_at?: string;
+        };
+        Update: {
+          day?: string;
+          factors?: Json;
+          fetched_at?: string;
+        };
+        Relationships: [];
+      };
       lab_daily_closes: {
         Row: {
           day: string;

@@ -48,7 +48,14 @@ Path aliases in `tsconfig.json`: `@components/*`, `@layouts/*`, `@lib/*`, `@cont
   (`portfolio.ts`: buy dollars, sell a fraction, so a split never breaks a
   saved portfolio) and the statistics (`metrics.ts`, beta via
   `factors/ols.ts`) are pure and unit-tested; the shared UI is
-  `src/components/lab/TradingDesk.tsx`
+  `src/components/lab/TradingDesk.tsx`. Short sales are an advanced option
+  with broker-style margin rules in `portfolio.ts` (positions at most 2x
+  equity; below 25% a margin call closes everything; zero equity closes the
+  account). `factors.ts` fits 1-, 3- and 5-factor alphas for the portfolio
+  and each holding: monthly factors come from `replay.json`, daily ones from
+  `lab_daily_factors`, filled weekly by `/api/cron/lab-factors` from the Ken
+  French daily zips (owner-cleared 2026-12-05 to store and serve with credit;
+  the library runs about two months behind, so recent days have no factors)
 - Content schemas (frontmatter + quiz shape): `src/content/config.ts`
 - Visualizations: `src/components/viz/`
 - Quiz engine: `src/components/quiz/Quiz.tsx`. Grading is server-side:
@@ -768,9 +775,10 @@ TYPE` standalone first; on the re-paste it becomes a no-op (since
    `theme/contrast.ts` / `chart/series-color.ts` / `animation/typing-limit.ts` /
    `tutor/{request,lesson-context,prompt,provider-options,math-delims,errors,eval,remaining,stream,thinking}.ts` /
    `cases/{yield-curve,beta-sampling,wacc,union-pacific,dcf,random,pme}.ts` /
-   `bonds/callable.ts` / `factors/ols.ts` / `clo/waterfall.ts` / `lbo/model.ts`,
+   `bonds/callable.ts` / `factors/ols.ts` / `clo/waterfall.ts` / `lbo/model.ts` /
+   `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe}.ts`,
    separate from the `@lib`-importing service-role modules. Keep that split
-   when adding testable logic. 383 tests as of 2026-11-26.
+   when adding testable logic. 423 tests as of 2026-12-05.
 4. `npm run build` — must compile cleanly. Build env needs at minimum:
    ```bash
    PUBLIC_SUPABASE_URL=https://placeholder.supabase.co \

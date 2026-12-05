@@ -3,6 +3,7 @@ import raw from '@lib/lab/replay.json';
 import {
   BENCHMARK_ID,
   monthLabel,
+  replayFactors,
   replayMarket,
   type ReplayData,
 } from '@lib/lab/replay';
@@ -17,6 +18,9 @@ import TradingDesk from './TradingDesk';
 
 const DATA: ReplayData = raw;
 const MARKET = replayMarket(DATA);
+const FACTORS = replayFactors(DATA);
+const FACTOR_NOTE =
+  'Monthly factors from the Ken French Data Library; the 5-factor model starts in July 1963, so months before that are left out of it.';
 const PERIODS = MARKET.periods;
 const INDEX = new Map(PERIODS.map((p, i) => [p, i]));
 const LAST = PERIODS.length - 1;
@@ -244,6 +248,10 @@ export default function ReplayTrader() {
         minReturns={12}
         periodName="month"
         periodLabel={monthLabel}
+        factors={FACTORS}
+        factorNote={FACTOR_NOTE}
+        shortsOn={save.shorts ?? false}
+        onShortsChange={(on) => persist({ ...save, shorts: on })}
       />
     </div>
   );
