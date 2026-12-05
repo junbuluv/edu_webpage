@@ -1,0 +1,52 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import TodayTrader from '@components/lab/TodayTrader';
+---
+
+<BaseLayout
+  title="Trade today's market"
+  description="Paper trading with real US stocks and funds at their latest closing prices: buy and sell with pretend cash and track return, risk and beta against the S&P 500."
+>
+  <div class="mx-auto max-w-5xl px-4 py-12">
+    <p class="text-xs font-medium uppercase tracking-wide text-accent">
+      <a href="/lab" class="hover:underline">Lab</a> · Paper trading
+    </p>
+    <h1 class="mt-1 text-3xl font-semibold tracking-tight">
+      Trade today's market
+    </h1>
+    <p class="mt-3 max-w-measure text-ink-muted">
+      Invest $100,000 of pretend cash in real US stocks and funds, then come
+      back on later days to see how your portfolio does against the S&amp;P 500.
+    </p>
+    <ul
+      class="mt-3 max-w-measure list-disc space-y-1 pl-5 text-sm text-ink-muted"
+    >
+      <li>
+        Prices are each trading day's closing price, added the next morning.
+        Orders fill at the latest close.
+      </li>
+      <li>
+        Prices are adjusted for stock splits but leave out dividends, for your
+        holdings and for the S&amp;P 500 fund alike. Uninvested cash earns
+        nothing&nbsp;here.
+      </li>
+      <li>
+        You can buy with cash you have and sell what you hold. No borrowing,
+        short sales or trading costs.
+      </li>
+    </ul>
+
+    <div class="mt-8">
+      <TodayTrader client:load />
+    </div>
+
+    <section class="mt-12">
+      <h2 class="text-xl font-semibold">About the data</h2>
+      <p class="mt-2 max-w-measure text-sm text-ink-muted">
+        End-of-day closing prices from Massive (formerly Polygon.io), for a
+        fixed list of large US companies and exchange-traded funds. The site
+        keeps about the last year of closes.
+      </p>
+    </section>
+  </div>
+</BaseLayout>
