@@ -4079,6 +4079,21 @@ exception when others then
 end $$;
 
 -- =========================================================================
+-- lab_daily_closes --- one row per trading day of end-of-day closes for the
+-- Lab's "Trade today's market" page (2026-12-05). `closes` maps a ticker to
+-- its close, rescaled for later stock splits. Written only by the daily cron
+-- (/api/cron/lab-prices) with the service role and read only through
+-- /api/lab/closes, so clients get no policies and no privileges. Holds market
+-- prices, no personal data; the cron deletes rows older than 400 days.
+-- =========================================================================
+create table if not exists public.lab_daily_closes (
+  day        date primary key,
+  closes     jsonb not null,
+  fetched_at timestamptz not null default now()
+);
+alter table public.lab_daily_closes enable row level security;
+
+-- =========================================================================
 -- Client privileges
 --
 -- RLS governs rows but does not protect TRUNCATE, REFERENCES, or TRIGGER.
@@ -4100,7 +4115,8 @@ revoke all privileges on table
   public.archive_paper_upload_intents,
   public.archive_papers,
   public.archive_quizzes,
-  public.tutor_messages
+  public.tutor_messages,
+  public.lab_daily_closes
 from anon, authenticated, service_role;
 
 grant select, insert, update, delete on table
@@ -4118,7 +4134,8 @@ grant select, insert, update, delete on table
   public.archive_paper_upload_intents,
   public.archive_papers,
   public.archive_quizzes,
-  public.tutor_messages
+  public.tutor_messages,
+  public.lab_daily_closes
 to service_role;
 revoke update on table public.workshop_attendance from service_role;
 revoke update, delete on table public.terms_acceptances from service_role;

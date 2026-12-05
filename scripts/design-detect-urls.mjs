@@ -18,6 +18,7 @@ const paths = [
   '/practice',
   '/lab',
   '/lab/replay',
+  '/lab/today',
   '/auth/signin',
   '/auth/signup',
   '/auth/forgot',

@@ -228,6 +228,24 @@ export type Database = {
         };
         Relationships: [];
       };
+      lab_daily_closes: {
+        Row: {
+          day: string;
+          closes: Json;
+          fetched_at: string;
+        };
+        Insert: {
+          day: string;
+          closes: Json;
+          fetched_at?: string;
+        };
+        Update: {
+          day?: string;
+          closes?: Json;
+          fetched_at?: string;
+        };
+        Relationships: [];
+      };
       tutor_messages: {
         Row: {
           id: string;

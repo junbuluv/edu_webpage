@@ -27,6 +27,8 @@ const TERMS_API_EXEMPT_PREFIXES = [
   '/api/auth',
   TERMS_API,
   '/api/account/delete',
+  // Public market prices for the Lab, the same for every visitor.
+  '/api/lab',
 ];
 
 // Match on path segments, not raw string prefix. A loose
