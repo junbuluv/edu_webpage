@@ -1,0 +1,182 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { isAdmin } from '@lib/roles';
+import { getAdminClient } from '@lib/supabase/admin';
+import { dayLabel, newYorkDate } from '@lib/lab/closes';
+import { isMessageCode, MESSAGES, phaseOf } from '@lib/lab/contest';
+import { loadContestsFor } from '@lib/lab/lab-db';
+
+// Open and close Finance Lab class contests. Staff only (middleware); each
+// class listed is one the viewer can manage: an active teaching assignment,
+// or every assigned class for an admin. The form handler re-checks.
+const user = Astro.locals.user!;
+const admin = isAdmin(Astro.locals.profile?.role);
+const today = newYorkDate(new Date());
+const errorCode = Astro.url.searchParams.get('error');
+const error = isMessageCode(errorCode) ? MESSAGES[errorCode] : null;
+const ok = Astro.url.searchParams.get('ok');
+
+let failed = false;
+let classes: { course: string; semester: string }[] = [];
+let contests: Awaited<ReturnType<typeof loadContestsFor>> = [];
+try {
+  let query = getAdminClient()
+    .from('teaching_assignments')
+    .select('course_slug, semester')
+    .eq('active', true);
+  if (!admin) query = query.eq('instructor_id', user.id);
+  const { data, error: e } = await query;
+  if (e) throw e;
+  const seen = new Set<string>();
+  for (const r of data) {
+    const key = `${r.course_slug}|${r.semester}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    classes.push({ course: r.course_slug, semester: r.semester });
+  }
+  contests = await loadContestsFor(classes);
+} catch (e) {
+  console.error('[lab] instructor_lab_failed', e);
+  failed = true;
+}
+const label = (c: { course: string; semester: string }) =>
+  `${c.course.toUpperCase().replace('-', ' ')}, ${c.semester.replace('-', ' ')}`;
+---
+
+<BaseLayout title="Finance Lab contests — Manage">
+  <div class="mx-auto max-w-4xl px-4 py-12">
+    <p class="text-xs font-medium uppercase tracking-wide text-accent">
+      <a href="/instructor" class="hover:underline">Manage</a> · Finance Lab
+    </p>
+    <h1 class="mt-1 text-3xl font-semibold tracking-tight">Class contests</h1>
+    <p class="mt-3 max-w-measure text-ink-muted">
+      A contest gives every student in a class $100,000 on the start day to
+      trade the Finance Lab's list of stocks and funds until the end day.
+      Students join with a nickname until the start day. The board ranks by
+      Sharpe ratio; you see names and can download a CSV.
+    </p>
+
+    {
+      ok && (
+        <p
+          role="status"
+          class="mt-6 max-w-measure rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+        >
+          {ok === 'created' ? 'Contest opened.' : 'Contest closed.'}
+        </p>
+      )
+    }
+    {
+      error && (
+        <p
+          role="alert"
+          class="mt-6 max-w-measure rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        >
+          {error}
+        </p>
+      )
+    }
+
+    {
+      failed ? (
+        <p class="mt-8 text-sm text-amber-900">
+          Contests are not available right now. Try again later.
+        </p>
+      ) : classes.length === 0 ? (
+        <p class="mt-8 max-w-measure text-sm text-ink-muted">
+          You have no active teaching assignment, so there is no class to open a
+          contest for. An admin assigns classes on the Admin page.
+        </p>
+      ) : (
+        classes.map((k) => (
+          <section class="mt-10 rounded-lg border border-slate-200 p-5">
+            <h2 class="text-xl font-semibold">{label(k)}</h2>
+            <ul class="mt-3 space-y-2 text-sm">
+              {contests
+                .filter(
+                  (c) => c.courseSlug === k.course && c.semester === k.semester,
+                )
+                .map((c) => (
+                  <li class="flex flex-wrap items-center justify-between gap-3 rounded border border-slate-200 px-3 py-2">
+                    <span>
+                      <a
+                        href={`/lab/contests/${c.id}`}
+                        class="font-medium text-accent underline"
+                      >
+                        {c.title}
+                      </a>{' '}
+                      <span class="text-ink-muted">
+                        {dayLabel(c.startsOn)} to {dayLabel(c.endsOn)} ·{' '}
+                        {phaseOf(c, today)}
+                        {c.shortsAllowed ? ' · shorts' : ''}
+                      </span>
+                    </span>
+                    {phaseOf(c, today) !== 'ended' && (
+                      <form method="POST" action="/api/instructor/lab/contests">
+                        <input type="hidden" name="action" value="close" />
+                        <input type="hidden" name="contest_id" value={c.id} />
+                        <button
+                          type="submit"
+                          class="rounded border border-red-300 px-2 py-1 text-red-700 hover:bg-red-50"
+                        >
+                          Close now
+                        </button>
+                      </form>
+                    )}
+                  </li>
+                ))}
+            </ul>
+            <form
+              method="POST"
+              action="/api/instructor/lab/contests"
+              class="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-200 pt-4"
+            >
+              <input type="hidden" name="action" value="create" />
+              <input type="hidden" name="course" value={k.course} />
+              <input type="hidden" name="semester" value={k.semester} />
+              <label class="flex flex-col text-sm">
+                <span class="font-medium">Title</span>
+                <input
+                  name="title"
+                  required
+                  maxlength="80"
+                  class="mt-1 w-64 rounded border border-slate-300 px-3 py-2"
+                />
+              </label>
+              <label class="flex flex-col text-sm">
+                <span class="font-medium">Start day</span>
+                <input
+                  type="date"
+                  name="starts_on"
+                  required
+                  min={today}
+                  class="mt-1 rounded border border-slate-300 px-3 py-2"
+                />
+              </label>
+              <label class="flex flex-col text-sm">
+                <span class="font-medium">End day</span>
+                <input
+                  type="date"
+                  name="ends_on"
+                  required
+                  min={today}
+                  class="mt-1 rounded border border-slate-300 px-3 py-2"
+                />
+              </label>
+              <label class="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="shorts_allowed" class="h-4 w-4" />
+                <span>Allow short sales</span>
+              </label>
+              <button
+                type="submit"
+                class="rounded bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-strong"
+              >
+                Open contest
+              </button>
+            </form>
+          </section>
+        ))
+      )
+    }
+  </div>
+</BaseLayout>

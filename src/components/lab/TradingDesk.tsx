@@ -45,7 +45,11 @@ interface Props {
   end: number;
   startCash: number;
   orders: Order[];
-  onOrder: (order: Order) => void;
+  /**
+   * Called with a valid order. A contest answers asynchronously: an error
+   * from the server, or the notice to show instead of the default one.
+   */
+  onOrder: (order: Order) => void | Promise<OrderResult>;
   periodsPerYear: number;
   /** Returns needed before volatility, Sharpe, beta and alpha show. */
   minReturns: number;
@@ -59,6 +63,17 @@ interface Props {
   /** The advanced option: new short sales allowed. */
   shortsOn: boolean;
   onShortsChange: (on: boolean) => void;
+  /** Replaces the "Orders fill at ..." sentence. */
+  fillNote?: string;
+  /** When set, no order form: this sentence explains why. */
+  readOnly?: string | null;
+  /** Hides the short-sale checkbox (a contest fixes the setting). */
+  shortsLocked?: boolean;
+}
+
+export interface OrderResult {
+  error?: string;
+  notice?: string;
 }
 
 type Side = Order['side'];
@@ -99,7 +114,11 @@ export default function TradingDesk({
   factorNote,
   shortsOn,
   onShortsChange,
+  fillNote,
+  readOnly = null,
+  shortsLocked = false,
 }: Props) {
+  const [busy, setBusy] = useState(false);
   const [assetId, setAssetId] = useState(assets[0].id);
   const [side, setSide] = useState<Side>('buy');
   const [amount, setAmount] = useState('');
@@ -183,7 +202,7 @@ export default function TradingDesk({
     benchmark: Math.round(bench.values[i]),
   }));
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setNotice(null);
     const n = Number(amount);
@@ -199,9 +218,19 @@ export default function TradingDesk({
           : orderError(run.book, order, run.prices, shortsOn);
     setError(problem);
     if (problem) return;
-    onOrder(order);
+    setBusy(true);
+    const result = await onOrder(order);
+    setBusy(false);
+    if (result?.error) {
+      setError(result.error);
+      return;
+    }
     setAmount('');
     const what = name(assetId);
+    if (result?.notice) {
+      setNotice(result.notice);
+      return;
+    }
     setNotice(
       {
         buy: `Bought ${usd(n, true)} of ${what}`,
@@ -297,107 +326,125 @@ export default function TradingDesk({
         <h2 id="desk-order" className="text-xl font-semibold">
           Place an order
         </h2>
-        <p className="mt-1 max-w-measure text-sm text-ink-muted">
-          Orders fill at the {periodLabel(now)} price. Buy with a dollar amount;
-          sell a share of what you hold.
-        </p>
-        <label className="mt-3 flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={shortsOn}
-            onChange={(e) => {
-              onShortsChange(e.target.checked);
-              if (!e.target.checked && side === 'short') setSide('buy');
-            }}
-            className="h-4 w-4 accent-accent"
-          />
-          <span className="font-medium">Allow short sales (advanced)</span>
-        </label>
-        {shortsOn && (
+        {readOnly ? (
           <p className="mt-1 max-w-measure text-sm text-ink-muted">
-            Selling short borrows an asset and sells it: the proceeds go to your
-            cash, and you gain if the price falls. Long plus short positions can
-            be at most twice your equity. If your equity falls below 25% of your
-            positions, a margin call closes all of them.
+            {readOnly}
           </p>
+        ) : (
+          <>
+            <p className="mt-1 max-w-measure text-sm text-ink-muted">
+              {fillNote ?? `Orders fill at the ${periodLabel(now)} price.`} Buy
+              with a dollar amount; sell a share of what you hold.
+            </p>
+            {!shortsLocked && (
+              <label className="mt-3 flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={shortsOn}
+                  onChange={(e) => {
+                    onShortsChange(e.target.checked);
+                    if (!e.target.checked && side === 'short') setSide('buy');
+                  }}
+                  className="h-4 w-4 accent-accent"
+                />
+                <span className="font-medium">
+                  Allow short sales (advanced)
+                </span>
+              </label>
+            )}
+            {shortsOn && (
+              <p className="mt-1 max-w-measure text-sm text-ink-muted">
+                Selling short borrows an asset and sells it: the proceeds go to
+                your cash, and you gain if the price falls. Long plus short
+                positions can be at most twice your equity. If your equity falls
+                below 25% of your positions, a margin call closes all of them.
+              </p>
+            )}
+            <form
+              onSubmit={submit}
+              className="mt-4 flex flex-wrap items-end gap-4"
+            >
+              <label className="flex flex-col text-sm">
+                <span className="font-medium">Asset</span>
+                <select
+                  value={assetId}
+                  onChange={(e) => setAssetId(e.target.value)}
+                  className="mt-1 max-w-[22rem] rounded border border-slate-300 bg-white px-3 py-2"
+                >
+                  {assets.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                      {run.book.positions[a.id]
+                        ? run.book.positions[a.id].units < 0
+                          ? ' (short)'
+                          : ' (held)'
+                        : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col text-sm">
+                <span className="font-medium">Order</span>
+                <select
+                  value={side}
+                  onChange={(e) => {
+                    setSide(e.target.value as Side);
+                    setAmount('');
+                    setError(null);
+                  }}
+                  className="mt-1 rounded border border-slate-300 bg-white px-3 py-2"
+                >
+                  {SIDES.filter(
+                    (o) =>
+                      !o.advanced ||
+                      (o.side === 'short'
+                        ? shortsOn
+                        : shortsOn || holdings.some((h) => h.short)),
+                  ).map((o) => (
+                    <option key={o.side} value={o.side}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col text-sm">
+                <span className="font-medium">
+                  {isDollars(side)
+                    ? 'Amount in dollars'
+                    : 'Share of position, %'}
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={isDollars(side) ? 0.01 : 1}
+                  max={isDollars(side) ? undefined : 100}
+                  step={isDollars(side) ? 0.01 : 1}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className="mt-1 w-40 rounded border border-slate-300 bg-white px-3 py-2 tabular-nums"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={fillMax}
+                className="rounded border border-slate-300 bg-white px-2 py-2 text-sm text-ink hover:border-accent"
+              >
+                {isDollars(side) ? 'Most allowed' : 'All of it'}
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-strong disabled:opacity-50"
+              >
+                {busy ? 'Placing…' : 'Place order'}
+              </button>
+            </form>
+            <div aria-live="polite" className="mt-3 text-sm">
+              {error && <p className="font-medium text-red-700">{error}</p>}
+              {notice && <p className="text-emerald-800">{notice}</p>}
+            </div>
+          </>
         )}
-        <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-4">
-          <label className="flex flex-col text-sm">
-            <span className="font-medium">Asset</span>
-            <select
-              value={assetId}
-              onChange={(e) => setAssetId(e.target.value)}
-              className="mt-1 max-w-[22rem] rounded border border-slate-300 bg-white px-3 py-2"
-            >
-              {assets.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                  {run.book.positions[a.id]
-                    ? run.book.positions[a.id].units < 0
-                      ? ' (short)'
-                      : ' (held)'
-                    : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col text-sm">
-            <span className="font-medium">Order</span>
-            <select
-              value={side}
-              onChange={(e) => {
-                setSide(e.target.value as Side);
-                setAmount('');
-                setError(null);
-              }}
-              className="mt-1 rounded border border-slate-300 bg-white px-3 py-2"
-            >
-              {SIDES.filter(
-                (o) =>
-                  !o.advanced ||
-                  (o.side === 'short'
-                    ? shortsOn
-                    : shortsOn || holdings.some((h) => h.short)),
-              ).map((o) => (
-                <option key={o.side} value={o.side}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col text-sm">
-            <span className="font-medium">
-              {isDollars(side) ? 'Amount in dollars' : 'Share of position, %'}
-            </span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={isDollars(side) ? 0.01 : 1}
-              max={isDollars(side) ? undefined : 100}
-              step={isDollars(side) ? 0.01 : 1}
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              className="mt-1 w-40 rounded border border-slate-300 bg-white px-3 py-2 tabular-nums"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={fillMax}
-            className="rounded border border-slate-300 bg-white px-2 py-2 text-sm text-ink hover:border-accent"
-          >
-            {isDollars(side) ? 'Most allowed' : 'All of it'}
-          </button>
-          <button
-            type="submit"
-            className="rounded bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-strong"
-          >
-            Place order
-          </button>
-        </form>
-        <div aria-live="polite" className="mt-3 text-sm">
-          {error && <p className="font-medium text-red-700">{error}</p>}
-          {notice && <p className="text-emerald-800">{notice}</p>}
-        </div>
       </section>
 
       <section aria-labelledby="desk-holdings">

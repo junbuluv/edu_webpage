@@ -49,6 +49,7 @@ test('service providers that handle records are named', () => {
 test('retention periods match the purge jobs in schema.sql', () => {
   for (const period of [
     purgeDefault('purge_old_tutor_messages', 'days'),
+    purgeDefault('purge_old_lab_entries', 'days'),
     purgeDefault('purge_old_quiz_attempts', 'days'),
     purgeDefault('purge_inactive_accounts', 'months'),
   ]) {

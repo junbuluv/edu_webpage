@@ -104,6 +104,11 @@ test('orders outside the window or beyond cash are skipped', () => {
   ]);
   assert.deepEqual(run.values, [100, 100]);
   assert.deepEqual(run.book.positions, {});
+  // The 500 buy is over cash; the other two are outside the window.
+  assert.deepEqual(run.unfilled, [
+    { at: 'p1', asset: 'A', side: 'buy', dollars: 500 },
+  ]);
+  assert.deepEqual(run.exposures, [0, 0]);
 });
 
 // Short sales: one asset, flat cash.

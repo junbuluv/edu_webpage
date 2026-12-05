@@ -4110,6 +4110,102 @@ create table if not exists public.lab_daily_factors (
 alter table public.lab_daily_factors enable row level security;
 
 -- =========================================================================
+-- lab_contests, lab_entries --- class paper-trading contests in the Finance
+-- Lab (2026-12-05). An instructor opens a contest for one class (course and
+-- semester); enrolled students join with a nickname and trade the
+-- today's-market list. Orders are checked and stored by the server, and the
+-- standings are recomputed from them, so clients get no policies and no
+-- privileges: every read and write goes through the server's service-role
+-- routes, which check enrolment or a teaching assignment. Entries hold a
+-- nickname and orders (no other personal data) and go with their contest,
+-- which purge_old_lab_entries deletes 365 days after it ends.
+-- =========================================================================
+create table if not exists public.lab_contests (
+  id             uuid primary key default gen_random_uuid(),
+  course_slug    text not null,
+  semester       text not null,
+  title          text not null,
+  starts_on      date not null,
+  ends_on        date not null,
+  shorts_allowed boolean not null default false,
+  created_by     uuid references public.profiles(id) on delete set null,
+  created_at     timestamptz not null default now(),
+  closed_at      timestamptz
+);
+alter table public.lab_contests drop constraint if exists lab_contests_course_chk;
+alter table public.lab_contests
+  add constraint lab_contests_course_chk check (course_slug in ('fin-3610'));
+alter table public.lab_contests drop constraint if exists lab_contests_dates_chk;
+alter table public.lab_contests
+  add constraint lab_contests_dates_chk check (ends_on > starts_on);
+alter table public.lab_contests drop constraint if exists lab_contests_title_chk;
+alter table public.lab_contests
+  add constraint lab_contests_title_chk check (char_length(title) between 1 and 80);
+create index if not exists lab_contests_class_idx
+  on public.lab_contests (course_slug, semester, starts_on desc);
+alter table public.lab_contests enable row level security;
+
+create table if not exists public.lab_entries (
+  contest_id uuid not null references public.lab_contests(id) on delete cascade,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  nickname   text not null,
+  orders     jsonb not null default '[]'::jsonb,
+  joined_at  timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (contest_id, user_id)
+);
+alter table public.lab_entries drop constraint if exists lab_entries_nickname_chk;
+alter table public.lab_entries
+  add constraint lab_entries_nickname_chk check (char_length(nickname) between 3 and 24);
+alter table public.lab_entries drop constraint if exists lab_entries_orders_chk;
+alter table public.lab_entries
+  add constraint lab_entries_orders_chk check (jsonb_typeof(orders) = 'array');
+create unique index if not exists lab_entries_nickname_idx
+  on public.lab_entries (contest_id, lower(nickname));
+create index if not exists lab_entries_user_idx on public.lab_entries (user_id);
+alter table public.lab_entries enable row level security;
+
+create or replace function public.purge_old_lab_entries(p_days integer default 365)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count integer;
+begin
+  with deleted as (
+    delete from public.lab_contests
+     where ends_on < (now() - (p_days || ' days')::interval)::date
+    returning id
+  )
+  select count(*) into v_count from deleted;
+
+  insert into public.audit_log (
+    actor_id, actor_role, action, target_resource, metadata
+  ) values (
+    null, null, 'system_retention_purge_lab_contests', 'public.lab_contests',
+    jsonb_build_object('cutoff_days', p_days, 'count', v_count)
+  );
+
+  return v_count;
+end;
+$$;
+revoke all on function public.purge_old_lab_entries(integer) from public;
+revoke execute on function public.purge_old_lab_entries(integer)
+  from anon, authenticated;
+
+do $$ begin
+  perform cron.schedule(
+    'retention_purge_old_lab_entries',
+    '45 4 * * 0',
+    $cron$select public.purge_old_lab_entries();$cron$
+  );
+exception when others then
+  raise notice 'pg_cron not available yet; skipping schedule for purge_old_lab_entries. Enable the extension and re-run this script.';
+end $$;
+
+-- =========================================================================
 -- Client privileges
 --
 -- RLS governs rows but does not protect TRUNCATE, REFERENCES, or TRIGGER.
@@ -4133,7 +4229,9 @@ revoke all privileges on table
   public.archive_quizzes,
   public.tutor_messages,
   public.lab_daily_closes,
-  public.lab_daily_factors
+  public.lab_daily_factors,
+  public.lab_contests,
+  public.lab_entries
 from anon, authenticated, service_role;
 
 grant select, insert, update, delete on table
@@ -4153,7 +4251,9 @@ grant select, insert, update, delete on table
   public.archive_quizzes,
   public.tutor_messages,
   public.lab_daily_closes,
-  public.lab_daily_factors
+  public.lab_daily_factors,
+  public.lab_contests,
+  public.lab_entries
 to service_role;
 revoke update on table public.workshop_attendance from service_role;
 revoke update, delete on table public.terms_acceptances from service_role;

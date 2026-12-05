@@ -228,6 +228,72 @@ export type Database = {
         };
         Relationships: [];
       };
+      lab_contests: {
+        Row: {
+          id: string;
+          course_slug: string;
+          semester: string;
+          title: string;
+          starts_on: string;
+          ends_on: string;
+          shorts_allowed: boolean;
+          created_by: string | null;
+          created_at: string;
+          closed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          course_slug: string;
+          semester: string;
+          title: string;
+          starts_on: string;
+          ends_on: string;
+          shorts_allowed?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          closed_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          course_slug?: string;
+          semester?: string;
+          title?: string;
+          starts_on?: string;
+          ends_on?: string;
+          shorts_allowed?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          closed_at?: string | null;
+        };
+        Relationships: [];
+      };
+      lab_entries: {
+        Row: {
+          contest_id: string;
+          user_id: string;
+          nickname: string;
+          orders: Json;
+          joined_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          contest_id: string;
+          user_id: string;
+          nickname: string;
+          orders?: Json;
+          joined_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          contest_id?: string;
+          user_id?: string;
+          nickname?: string;
+          orders?: Json;
+          joined_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       lab_daily_factors: {
         Row: {
           day: string;

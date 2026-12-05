@@ -3,7 +3,9 @@
 // /account/terms once (terms.test.ts keeps it >= both pages' lastUpdated).
 // 2026-10-07: the privacy update disclosing the AI study tutor.
 // 2026-12-05: the site renamed Baruch Finance Studio in /terms and /privacy.
-export const CURRENT_TERMS_VERSION = '2026-12-05';
+// 2026-12-05.2: /privacy adds Finance Lab class contests (same day, so the
+// version carries a suffix; it still sorts after the pages' date).
+export const CURRENT_TERMS_VERSION = '2026-12-05.2';
 
 export interface TermsProfile {
   tos_accepted_at: string | null;
