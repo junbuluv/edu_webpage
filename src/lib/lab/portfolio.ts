@@ -61,6 +61,10 @@ export interface Run {
   events: AccountEvent[];
   /** Index into `values` where equity reached zero; null if it never did. */
   closedAt: number | null;
+  /** Long plus short positions at the end of each period, like `values`. */
+  exposures: number[];
+  /** Orders in the window that could not fill (rules or no price). */
+  unfilled: Order[];
 }
 
 /** Long plus short positions may be at most this multiple of equity. */
@@ -195,6 +199,8 @@ export function simulate(
   const last: Record<string, number> = {};
   const book: Book = { cash: startCash, positions: {} };
   const values: number[] = [];
+  const exposures: number[] = [];
+  const unfilled: Order[] = [];
   const events: AccountEvent[] = [];
   let closedAt: number | null = null;
   for (let t = 0; t <= end; t += 1) {
@@ -205,6 +211,8 @@ export function simulate(
     if (t < start) continue;
     if (closedAt !== null) {
       values.push(0);
+      exposures.push(0);
+      unfilled.push(...(due.get(t) ?? []));
       continue;
     }
     if (t > start) book.cash *= 1 + market.cashReturns[t];
@@ -229,15 +237,20 @@ export function simulate(
       events.push({ at: market.periods[t], kind: 'closed', assets: [] });
       closedAt = values.length;
       values.push(0);
+      exposures.push(0);
+      unfilled.push(...(due.get(t) ?? []));
       continue;
     }
 
     for (const order of due.get(t) ?? []) {
       if (orderError(book, order, last) === null) {
         fill(book, order, last[order.asset], t);
+      } else {
+        unfilled.push(order);
       }
     }
     values.push(bookValue(book, last));
+    exposures.push(exposure(book, last));
   }
-  return { values, book, prices: last, events, closedAt };
+  return { values, book, prices: last, events, closedAt, exposures, unfilled };
 }

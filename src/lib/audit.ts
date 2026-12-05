@@ -14,7 +14,8 @@ export type DisclosureAction =
   | 'manage_teaching_assignment'
   | 'offboard_staff'
   | 'manage_archive'
-  | 'manage_workshop';
+  | 'manage_workshop'
+  | 'manage_lab_contest';
 
 export interface DisclosureContext {
   actorId: string;

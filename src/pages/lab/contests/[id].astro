@@ -1,0 +1,335 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import ContestTrader from '@components/lab/ContestTrader';
+import { isCourseSlug } from '@lib/courses';
+import { canManageClass } from '@lib/instructor/class-access';
+import { isUuid } from '@lib/workshop-policy';
+import { dayLabel, newYorkDate, todayMarket } from '@lib/lab/closes';
+import {
+  isMessageCode,
+  MESSAGES,
+  MIN_DAYS,
+  MIN_INVESTED,
+  phaseOf,
+  standings,
+  type Standing,
+} from '@lib/lab/contest';
+import {
+  enrolledClasses,
+  loadContest,
+  loadEntries,
+  loadLabTable,
+  studentNames,
+  type LabTable,
+} from '@lib/lab/lab-db';
+import { BENCHMARK_SYMBOL } from '@lib/lab/universe';
+
+// One class contest: the student's desk (orders checked and stored by the
+// server) and the leaderboard, recomputed from every entry's orders on each
+// visit. Enrolled students and the class's staff only (sign-in is required
+// by the middleware); staff also see names and a CSV export.
+const user = Astro.locals.user!;
+const role = Astro.locals.profile?.role;
+const id = Astro.params.id ?? '';
+const okJoined = Astro.url.searchParams.get('ok') === 'joined';
+const errorCode = Astro.url.searchParams.get('error');
+const error = isMessageCode(errorCode) ? MESSAGES[errorCode] : null;
+
+let state: 'ok' | 'missing' | 'forbidden' | 'failed' = 'ok';
+let contest = null as Awaited<ReturnType<typeof loadContest>>;
+let table: LabTable | null = null;
+let board: (Standing & { name: string | null; mine: boolean })[] = [];
+let myOrders: Awaited<ReturnType<typeof loadEntries>>[number]['orders'] | null =
+  null;
+let manager = false;
+try {
+  contest = isUuid(id) ? await loadContest(id) : null;
+  if (!contest) {
+    state = 'missing';
+  } else {
+    const enrolled = (await enrolledClasses(user.id)).some(
+      (k) =>
+        k.course === contest!.courseSlug && k.semester === contest!.semester,
+    );
+    manager =
+      isCourseSlug(contest.courseSlug) &&
+      (await canManageClass(
+        user.id,
+        contest.courseSlug,
+        contest.semester,
+        role,
+      ));
+    if (!enrolled && !manager) {
+      state = 'forbidden';
+    } else {
+      const [t, entries] = await Promise.all([loadLabTable(), loadEntries(id)]);
+      table = t;
+      myOrders = entries.find((e) => e.userId === user.id)?.orders ?? null;
+      const rows = standings(
+        contest,
+        todayMarket(t),
+        t.factors,
+        BENCHMARK_SYMBOL,
+        entries,
+      );
+      const names = manager
+        ? await studentNames(
+            contest,
+            rows.map((r) => r.userId),
+          )
+        : new Map<string, string>();
+      board = rows.map((r) => ({
+        ...r,
+        name: manager ? (names.get(r.userId) ?? '—') : null,
+        mine: r.userId === user.id,
+      }));
+    }
+  }
+} catch (e) {
+  console.error('[lab] contest_page_failed', e);
+  state = 'failed';
+}
+if (state === 'missing') Astro.response.status = 404;
+if (state === 'forbidden') Astro.response.status = 403;
+
+const today = newYorkDate(new Date());
+const phase = contest ? phaseOf(contest, today) : 'ended';
+const pct = (x: number | null) =>
+  x === null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
+const num = (x: number | null) => (x === null ? '—' : x.toFixed(2));
+const usd = (x: number) =>
+  x.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  });
+const STATUS = {
+  ranked: '',
+  too_early: `Ranks start after ${MIN_DAYS} trading days`,
+  under_invested: `Under ${MIN_INVESTED * 100}% invested on average`,
+  closed: 'Account closed (equity reached zero)',
+};
+---
+
+<BaseLayout title={contest ? `${contest.title} — Finance Lab` : 'Contest'}>
+  <div class="mx-auto max-w-5xl px-4 py-12">
+    <p class="text-xs font-medium uppercase tracking-wide text-accent">
+      <a href="/lab" class="hover:underline">Finance Lab</a> ·
+      <a href="/lab/contests" class="hover:underline">Class contests</a>
+    </p>
+    {
+      state !== 'ok' || !contest ? (
+        <>
+          <h1 class="mt-1 text-3xl font-semibold tracking-tight">Contest</h1>
+          <p class="mt-3 max-w-measure text-ink-muted">
+            {state === 'missing'
+              ? 'That contest does not exist.'
+              : state === 'forbidden'
+                ? 'This contest is for another class.'
+                : 'The contest is not available right now. Try again later.'}
+          </p>
+        </>
+      ) : (
+        <>
+          <h1 class="mt-1 text-3xl font-semibold tracking-tight">
+            {contest.title}
+          </h1>
+          <p class="mt-2 text-sm text-ink-muted">
+            {dayLabel(contest.startsOn)} to {dayLabel(contest.endsOn)} ·
+            $100,000 each · benchmark S&amp;P 500 (SPY)
+            {contest.shortsAllowed ? ' · short sales allowed' : ''}
+            {contest.closedAt ? ' · closed by the instructor' : ''}
+          </p>
+          <ul class="mt-3 max-w-measure list-disc space-y-1 pl-5 text-sm text-ink-muted">
+            <li>
+              Orders fill at the first close after you place them, never at a
+              price you have already seen.
+            </li>
+            <li>
+              The board ranks by Sharpe ratio (average daily return over its
+              standard deviation, per year). Ties go to the higher return.
+            </li>
+            <li>
+              Ranks start after {MIN_DAYS} trading days, and only for entries
+              that kept at least {MIN_INVESTED * 100}% of equity invested on
+              average.
+            </li>
+          </ul>
+
+          {okJoined && (
+            <p
+              role="status"
+              class="mt-6 max-w-measure rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+            >
+              You joined. Place your first orders below.
+            </p>
+          )}
+          {error && (
+            <p
+              role="alert"
+              class="mt-6 max-w-measure rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+            >
+              {error}
+            </p>
+          )}
+
+          {myOrders && table && (
+            <div class="mt-8">
+              <ContestTrader
+                client:load
+                contestId={contest.id}
+                startsOn={contest.startsOn}
+                endsOn={contest.endsOn}
+                shortsAllowed={contest.shortsAllowed}
+                ended={phase === 'ended'}
+                table={table}
+                orders={myOrders}
+              />
+            </div>
+          )}
+
+          <section class="mt-12" aria-labelledby="board">
+            <div class="flex flex-wrap items-baseline justify-between gap-3">
+              <h2 id="board" class="text-xl font-semibold">
+                Leaderboard
+              </h2>
+              {manager && (
+                <a
+                  href={`/api/instructor/lab/export?contest=${contest.id}`}
+                  class="rounded border border-slate-300 px-3 py-1.5 text-sm text-ink hover:border-accent"
+                >
+                  Download CSV with names
+                </a>
+              )}
+            </div>
+            {board.length === 0 ? (
+              <p class="mt-2 max-w-measure text-sm text-ink-muted">
+                {phase === 'upcoming'
+                  ? 'The board fills in once the contest starts.'
+                  : 'No entries yet.'}
+              </p>
+            ) : (
+              <div class="mt-3 overflow-x-auto">
+                <table class="w-full min-w-[56rem] border-collapse text-sm">
+                  <thead>
+                    <tr class="border-b border-slate-300 bg-slate-50 text-left">
+                      <th scope="col" class="px-3 py-2 font-semibold">
+                        Rank
+                      </th>
+                      <th scope="col" class="px-3 py-2 font-semibold">
+                        Nickname
+                      </th>
+                      {manager && (
+                        <th scope="col" class="px-3 py-2 font-semibold">
+                          Name
+                        </th>
+                      )}
+                      <th
+                        scope="col"
+                        class="px-3 py-2 text-right font-semibold"
+                      >
+                        Sharpe ratio
+                      </th>
+                      <th
+                        scope="col"
+                        class="px-3 py-2 text-right font-semibold"
+                      >
+                        Return
+                      </th>
+                      <th
+                        scope="col"
+                        class="px-3 py-2 text-right font-semibold"
+                      >
+                        Against SPY
+                      </th>
+                      <th
+                        scope="col"
+                        class="px-3 py-2 text-right font-semibold"
+                      >
+                        Volatility per year
+                      </th>
+                      <th
+                        scope="col"
+                        class="px-3 py-2 text-right font-semibold"
+                      >
+                        Largest fall
+                      </th>
+                      <th
+                        scope="col"
+                        class="px-3 py-2 text-right font-semibold"
+                      >
+                        Alpha, 3-factor
+                      </th>
+                      <th
+                        scope="col"
+                        class="px-3 py-2 text-right font-semibold"
+                      >
+                        Value
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody class="tabular-nums">
+                    {board.map((r) => (
+                      <tr
+                        class:list={[
+                          'border-b border-slate-200',
+                          r.mine && 'bg-accent/5 font-medium',
+                        ]}
+                      >
+                        <td class="px-3 py-2">{r.rank ?? '—'}</td>
+                        <th scope="row" class="px-3 py-2 text-left font-normal">
+                          {r.nickname}
+                          {r.mine && (
+                            <span class="ml-2 text-xs text-ink-muted">
+                              (you)
+                            </span>
+                          )}
+                          {r.status !== 'ranked' && (
+                            <span class="block text-xs text-ink-muted">
+                              {STATUS[r.status]}
+                            </span>
+                          )}
+                        </th>
+                        {manager && <td class="px-3 py-2">{r.name}</td>}
+                        <td class="px-3 py-2 text-right">{num(r.sharpe)}</td>
+                        <td class="px-3 py-2 text-right">
+                          {pct(r.totalReturn)}
+                        </td>
+                        <td class="px-3 py-2 text-right">
+                          {pct(r.vsBenchmark)}
+                        </td>
+                        <td class="px-3 py-2 text-right">
+                          {r.volatility === null
+                            ? '—'
+                            : `${(r.volatility * 100).toFixed(1)}%`}
+                        </td>
+                        <td class="px-3 py-2 text-right">
+                          {`${(r.maxDrawdown * 100).toFixed(1)}%`}
+                        </td>
+                        <td class="whitespace-nowrap px-3 py-2 text-right">
+                          {pct(r.alpha3)}
+                          {r.tAlpha3 !== null && (
+                            <span class="text-xs text-ink-muted">
+                              {' '}
+                              (t {r.tAlpha3.toFixed(1)})
+                            </span>
+                          )}
+                        </td>
+                        <td class="px-3 py-2 text-right">{usd(r.value)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p class="mt-3 max-w-measure text-sm text-ink-muted">
+              Prices update each weekday morning, so the board moves once a day.
+              The 3-factor alpha appears once the Ken French Data Library
+              publishes factors for the contest days, about two months later.
+            </p>
+          </section>
+        </>
+      )
+    }
+  </div>
+</BaseLayout>

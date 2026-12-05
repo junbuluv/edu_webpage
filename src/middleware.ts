@@ -17,6 +17,7 @@ const PROTECTED_PREFIXES = [
   '/exams',
   '/workshops',
   '/fin-3610/archive',
+  '/lab/contests',
 ];
 const WORKSHOP_COOKIE_PREFIXES = ['/workshops'];
 const ADMIN_PREFIXES = ['/admin'];
@@ -28,7 +29,7 @@ const TERMS_API_EXEMPT_PREFIXES = [
   TERMS_API,
   '/api/account/delete',
   // Public market prices for the Lab, the same for every visitor.
-  '/api/lab',
+  '/api/lab/closes',
 ];
 
 // Match on path segments, not raw string prefix. A loose

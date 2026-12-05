@@ -1,0 +1,163 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import { isStaff } from '@lib/roles';
+import { dayLabel, newYorkDate } from '@lib/lab/closes';
+import { isMessageCode, joinError, MESSAGES, phaseOf } from '@lib/lab/contest';
+import { enrolledClasses, loadContestsFor } from '@lib/lab/lab-db';
+import { getAdminClient } from '@lib/supabase/admin';
+
+// Class contests the signed-in student can join or open. Sign-in is required
+// (middleware); staff manage contests at /instructor/lab.
+const user = Astro.locals.user!;
+const staff = isStaff(Astro.locals.profile?.role);
+const today = newYorkDate(new Date());
+const errorCode = Astro.url.searchParams.get('error');
+const error = isMessageCode(errorCode) ? MESSAGES[errorCode] : null;
+
+let loadFailed = false;
+let rows: {
+  id: string;
+  title: string;
+  startsOn: string;
+  endsOn: string;
+  shortsAllowed: boolean;
+  phase: string;
+  joined: string | null;
+  canJoin: boolean;
+}[] = [];
+try {
+  const classes = await enrolledClasses(user.id);
+  const contests = await loadContestsFor(classes);
+  const { data: mine, error: entriesError } = await getAdminClient()
+    .from('lab_entries')
+    .select('contest_id, nickname')
+    .eq('user_id', user.id);
+  if (entriesError) throw entriesError;
+  const joined = new Map((mine ?? []).map((e) => [e.contest_id, e.nickname]));
+  rows = contests.map((c) => ({
+    id: c.id,
+    title: c.title,
+    startsOn: c.startsOn,
+    endsOn: c.endsOn,
+    shortsAllowed: c.shortsAllowed,
+    phase: phaseOf(c, today),
+    joined: joined.get(c.id) ?? null,
+    canJoin: !joined.has(c.id) && joinError(c, today, true) === null,
+  }));
+} catch (e) {
+  console.error('[lab] contests_page_failed', e);
+  loadFailed = true;
+}
+const PHASE = { upcoming: 'Starts soon', running: 'Running', ended: 'Ended' };
+---
+
+<BaseLayout title="Class contests — Finance Lab">
+  <div class="mx-auto max-w-4xl px-4 py-12">
+    <p class="text-xs font-medium uppercase tracking-wide text-accent">
+      <a href="/lab" class="hover:underline">Finance Lab</a> · Class contests
+    </p>
+    <h1 class="mt-1 text-3xl font-semibold tracking-tight">Class contests</h1>
+    <p class="mt-3 max-w-measure text-ink-muted">
+      Everyone in your class starts with $100,000 on the same day and trades the
+      same stocks and funds until the end day. The board ranks entries by Sharpe
+      ratio (return per unit of risk), so a lucky all-in bet does not win by
+      default. Classmates see only your nickname; your instructor sees your
+      name.
+    </p>
+
+    {
+      error && (
+        <p
+          role="alert"
+          class="mt-6 max-w-measure rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        >
+          {error}
+        </p>
+      )
+    }
+    {
+      staff && (
+        <p class="mt-6 max-w-measure text-sm text-ink-muted">
+          Instructors open and close contests on the{' '}
+          <a href="/instructor/lab" class="text-accent underline">
+            contest management page
+          </a>
+          .
+        </p>
+      )
+    }
+    {
+      loadFailed ? (
+        <p class="mt-8 max-w-measure text-sm text-amber-900">
+          Contests are not available right now. Try again later.
+        </p>
+      ) : rows.length === 0 ? (
+        <p class="mt-8 max-w-measure text-sm text-ink-muted">
+          No contests for your classes yet. Your instructor opens them.
+        </p>
+      ) : (
+        <ul class="mt-8 space-y-4">
+          {rows.map((c) => (
+            <li class="rounded-lg border border-slate-200 bg-white p-5">
+              <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 class="text-lg font-semibold">{c.title}</h2>
+                <span class="text-sm text-ink-muted">
+                  {PHASE[c.phase as keyof typeof PHASE]}
+                </span>
+              </div>
+              <p class="mt-1 text-sm text-ink-muted">
+                {dayLabel(c.startsOn)} to {dayLabel(c.endsOn)}
+                {c.shortsAllowed ? ' · short sales allowed' : ''}
+              </p>
+              {c.joined ? (
+                <p class="mt-3 text-sm">
+                  You play as <strong>{c.joined}</strong>.{' '}
+                  <a
+                    href={`/lab/contests/${c.id}`}
+                    class="font-medium text-accent underline"
+                  >
+                    Open your desk and the board
+                  </a>
+                </p>
+              ) : c.canJoin ? (
+                <form
+                  method="POST"
+                  action="/api/lab/contests/join"
+                  class="mt-3 flex flex-wrap items-end gap-3"
+                >
+                  <input type="hidden" name="contest_id" value={c.id} />
+                  <label class="flex flex-col text-sm">
+                    <span class="font-medium">Nickname</span>
+                    <input
+                      name="nickname"
+                      required
+                      minlength="3"
+                      maxlength="24"
+                      pattern="[A-Za-z0-9 ._\-]+"
+                      class="mt-1 w-56 rounded border border-slate-300 px-3 py-2"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    class="rounded bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-strong"
+                  >
+                    Join
+                  </button>
+                </form>
+              ) : (
+                <p class="mt-3 text-sm text-ink-muted">
+                  <a
+                    href={`/lab/contests/${c.id}`}
+                    class="text-accent underline"
+                  >
+                    See the board
+                  </a>
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )
+    }
+  </div>
+</BaseLayout>

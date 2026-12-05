@@ -57,7 +57,21 @@ Path aliases in `tsconfig.json`: `@components/*`, `@layouts/*`, `@lib/*`, `@cont
   and each holding: monthly factors come from `replay.json`, daily ones from
   `lab_daily_factors`, filled weekly by `/api/cron/lab-factors` from the Ken
   French daily zips (owner-cleared 2026-12-05 to store and serve with credit;
-  the library runs about two months behind, so recent days have no factors)
+  the library runs about two months behind, so recent days have no factors).
+  Class contests (`/lab/contests`, sign-in required; managed at
+  `/instructor/lab`): an instructor with `canManageClass` opens a contest for
+  a course and semester; enrolled students join with a nickname until the
+  start day. Tables `lab_contests` and `lab_entries` have no client
+  policies: every read and write goes through server routes
+  (`src/lib/lab/lab-db.ts`, `/api/lab/contests/{join,order}`,
+  `/api/instructor/lab/{contests,export}`). Orders are checked on the server
+  with the engine and fill at the first close after they are placed
+  (`notBeforeDay`); the board is recomputed from the order logs on each
+  visit and ranks by Sharpe ratio after 10 trading days, only entries
+  averaging at least 50% invested (pure `contest.ts`). Classmates see
+  nicknames; the class's staff see names and export a CSV. Contests and
+  entries are purged 365 days after the end (`purge_old_lab_entries`,
+  disclosed in `/privacy`)
 - Content schemas (frontmatter + quiz shape): `src/content/config.ts`
 - Visualizations: `src/components/viz/`
 - Quiz engine: `src/components/quiz/Quiz.tsx`. Grading is server-side:
@@ -778,9 +792,9 @@ TYPE` standalone first; on the re-paste it becomes a no-op (since
    `tutor/{request,lesson-context,prompt,provider-options,math-delims,errors,eval,remaining,stream,thinking}.ts` /
    `cases/{yield-curve,beta-sampling,wacc,union-pacific,dcf,random,pme}.ts` /
    `bonds/callable.ts` / `factors/ols.ts` / `clo/waterfall.ts` / `lbo/model.ts` /
-   `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe}.ts`,
+   `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe,contest}.ts`,
    separate from the `@lib`-importing service-role modules. Keep that split
-   when adding testable logic. 423 tests as of 2026-12-05.
+   when adding testable logic. 431 tests as of 2026-12-05.
 4. `npm run build` — must compile cleanly. Build env needs at minimum:
    ```bash
    PUBLIC_SUPABASE_URL=https://placeholder.supabase.co \
