@@ -54,6 +54,8 @@ export const MESSAGES = {
   nickname_taken: 'Another player in this contest already uses that nickname.',
   title: 'Give the contest a title of 1 to 80 characters.',
   dates: 'Pick a start day from today on and an end day after it.',
+  replay_period:
+    'Pick a start month and a length of 12, 24, 36 or 60 months that the history data cover.',
   not_found: 'That contest does not exist.',
   forbidden: 'You cannot manage contests for that class.',
   invalid_input: 'Something in the form was missing or wrong.',
@@ -138,6 +140,8 @@ export function notBeforeDay(now: Date): string {
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A history replay challenge's masked month: "M000", "M001", ... */
+const MONTH_KEY = /^M\d{3}$/;
 
 /** A stored order list from the database, or null if any entry is malformed. */
 export function parseStoredOrders(raw: unknown): StoredOrder[] | null {
@@ -152,7 +156,12 @@ export function parseStoredOrders(raw: unknown): StoredOrder[] | null {
     if (typeof placedAt !== 'string' || Number.isNaN(Date.parse(placedAt))) {
       return null;
     }
-    if (typeof notBefore !== 'string' || !DAY.test(notBefore)) return null;
+    if (
+      typeof notBefore !== 'string' ||
+      !(DAY.test(notBefore) || MONTH_KEY.test(notBefore))
+    ) {
+      return null;
+    }
     const amount = side === 'buy' || side === 'short' ? x.dollars : x.fraction;
     if (typeof amount !== 'number' || !(amount > 0)) return null;
     if (side === 'buy' || side === 'short') {
@@ -275,14 +284,21 @@ export interface Standing {
   status: 'ranked' | 'too_early' | 'under_invested' | 'closed';
 }
 
-/** Every entry's results, best first: ranked by Sharpe, then the rest by return. */
+/**
+ * Every entry's results, best first: ranked by Sharpe, then the rest by
+ * return. Daily by default; a history replay passes 12 periods a year and a
+ * 12-month minimum.
+ */
 export function standings(
   c: Contest,
   market: Market,
   factors: FactorSeries | null,
   benchmark: string,
   entries: EntryInput[],
+  opts: { periodsPerYear?: number; minPeriods?: number } = {},
 ): Standing[] {
+  const perYear = opts.periodsPerYear ?? 252;
+  const minPeriods = opts.minPeriods ?? MIN_DAYS;
   const window = contestWindow(c, market.periods);
   if (!window) return [];
   const { start, end } = window;
@@ -306,21 +322,25 @@ export function standings(
       values,
       bench.values.slice(0, last + 1),
       rf.slice(start, start + last + 1),
-      252,
-      MIN_DAYS,
+      perYear,
+      minPeriods,
     );
     const invested =
       values.reduce((s, v, i) => s + (v > 0 ? run.exposures[i] / v : 0), 0) /
       values.length;
     const ff3 = factors
-      ? factorFits(returnsOf(values), factors, start + 1, 252, MIN_DAYS).find(
-          (f) => f.id === 'ff3',
-        )
+      ? factorFits(
+          returnsOf(values),
+          factors,
+          start + 1,
+          perYear,
+          minPeriods,
+        ).find((f) => f.id === 'ff3')
       : null;
     const status: Standing['status'] =
       run.closedAt !== null
         ? 'closed'
-        : days < MIN_DAYS
+        : days < minPeriods
           ? 'too_early'
           : invested < MIN_INVESTED || m.sharpe === null
             ? 'under_invested'
@@ -351,4 +371,19 @@ export function standings(
     .filter((r) => r.status !== 'ranked')
     .sort((a, b) => b.totalReturn - a.totalReturn);
   return [...ranked, ...rest];
+}
+
+/**
+ * Whether a viewer may see other entries' results. In a history replay a
+ * classmate's numbers would reveal months the viewer has not reached, so
+ * they stay hidden until the viewer finishes or the challenge ends; staff
+ * always see them, and a today's-market contest has no future to give away.
+ */
+export function canSeeResults(
+  kind: 'today' | 'replay',
+  phase: Phase,
+  staff: boolean,
+  viewerFinished: boolean,
+): boolean {
+  return kind === 'today' || staff || phase === 'ended' || viewerFinished;
 }

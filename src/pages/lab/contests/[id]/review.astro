@@ -4,15 +4,11 @@ import ContestReview from '@components/lab/ContestReview';
 import { isCourseSlug } from '@lib/courses';
 import { canManageClass } from '@lib/instructor/class-access';
 import { isUuid } from '@lib/workshop-policy';
-import { dayLabel, newYorkDate, todayMarket } from '@lib/lab/closes';
-import { contestWindow, MIN_DAYS, phaseOf, standings } from '@lib/lab/contest';
+import { dayLabel, newYorkDate } from '@lib/lab/closes';
+import { contestWindow, phaseOf } from '@lib/lab/contest';
+import { challengeOf, contestResults } from '@lib/lab/contest-standings';
 import { holdingStats, riskFree } from '@lib/lab/factors';
-import {
-  enrolledClasses,
-  loadContest,
-  loadEntries,
-  loadLabTable,
-} from '@lib/lab/lab-db';
+import { enrolledClasses, loadContest, loadEntries } from '@lib/lab/lab-db';
 import {
   compoundRf,
   histogram,
@@ -23,7 +19,8 @@ import {
   randomPortfolios,
   seedOf,
 } from '@lib/lab/review';
-import { BENCHMARK_SYMBOL, UNIVERSE } from '@lib/lab/universe';
+import { UNIVERSE } from '@lib/lab/universe';
+import replayData from '@lib/lab/replay.json';
 
 // The class review of a contest: risk against return, beta against return,
 // how many beat the S&P 500, and how the entries compare with 1,000
@@ -68,48 +65,52 @@ try {
     ) {
       state = 'not_yet';
     } else {
-      const [table, entries] = await Promise.all([
-        loadLabTable(),
-        loadEntries(id),
-      ]);
-      const market = todayMarket(table);
-      const window = contestWindow(contest, market.periods);
-      if (!window || window.end - window.start < MIN_DAYS) {
+      const results = await contestResults(contest, await loadEntries(id));
+      const { market, factors, benchmark, periodsPerYear, minPeriods } =
+        results;
+      const window = contestWindow(
+        { ...contest, ...results.window },
+        market.periods,
+      );
+      if (!window || window.end - window.start < minPeriods) {
         state = 'too_short';
       } else {
         const { start, end } = window;
-        const rf = riskFree(table.factors, market.cashReturns);
-        const rows = standings(
-          contest,
-          market,
-          table.factors,
-          BENCHMARK_SYMBOL,
-          entries,
-        );
+        const rf = riskFree(factors, market.cashReturns);
+        const rows = results.rows;
+        const replay = contest.kind === 'replay';
+        const challenge = replay ? challengeOf(contest) : null;
+        // A replay has 15 assets, so random picks are 3 of them, not 10.
+        const size = replay ? 3 : RANDOM_SIZE;
         const random = randomPortfolios(
           market,
           start,
           end,
-          UNIVERSE.map((l) => l.symbol),
+          replay
+            ? replayData.assets.map((a) => a.id)
+            : UNIVERSE.map((l) => l.symbol),
           rf,
           RANDOM_COUNT,
-          RANDOM_SIZE,
+          size,
           seedOf(contest.id),
+          periodsPerYear,
         );
         const spy = holdingStats(
-          market.prices[BENCHMARK_SYMBOL],
+          market.prices[benchmark],
           start,
           end,
           rf,
           null,
-          252,
-          MIN_DAYS,
+          periodsPerYear,
+          minPeriods,
         );
         const n = Math.max(rows.length, 1);
         review = {
           days: end - start,
-          from: dayLabel(market.periods[start]),
-          to: dayLabel(market.periods[end]),
+          from: challenge ? challenge.from : dayLabel(market.periods[start]),
+          to: challenge ? challenge.to : dayLabel(market.periods[end]),
+          benchmarkName: replay ? 'US stock market' : 'S&P 500',
+          periodName: replay ? 'month' : 'trading day',
           rfTotal: compoundRf(rf, start, end),
           spy: {
             totalReturn: spy.totalReturn,
@@ -130,7 +131,7 @@ try {
           })),
           bins: histogram(random.sharpe, 20),
           randomCount: random.sharpe.length,
-          randomSize: RANDOM_SIZE,
+          randomSize: size,
           medianRandom: random.sharpe.length
             ? quantile(random.sharpe, 0.5)
             : null,
@@ -151,7 +152,8 @@ const MESSAGE: Record<Exclude<State, 'ok'>, string> = {
   missing: 'That contest does not exist.',
   forbidden: 'This contest is for another class.',
   not_yet: `The review opens when the contest ends${contest ? ` on ${dayLabel(contest.endsOn)}` : ''}.`,
-  too_short: `The review needs at least ${MIN_DAYS} trading days of prices.`,
+  too_short:
+    'The review needs at least 10 trading days of prices (12 months for a history replay).',
   failed: 'The review is not available right now. Try again later.',
 };
 ---
@@ -185,8 +187,8 @@ const MESSAGE: Record<Exclude<State, 'ok'>, string> = {
         <>
           <p class="mt-3 max-w-measure text-ink-muted">
             How the class did, {review.from} to {review.to} ({review.days}{' '}
-            trading days): risk against return, beta against return, and a
-            comparison with {review.randomCount.toLocaleString('en-US')}{' '}
+            {review.periodName}s): risk against return, beta against return, and
+            a comparison with {review.randomCount.toLocaleString('en-US')}{' '}
             portfolios picked at random. Each dot is one entry, by nickname.
           </p>
           <div class="mt-8">

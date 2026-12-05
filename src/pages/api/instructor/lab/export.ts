@@ -5,15 +5,8 @@ import { isUuid } from '@lib/workshop-policy';
 import { isCourseSlug } from '@lib/courses';
 import { canManageClass } from '@lib/instructor/class-access';
 import { csvCell } from '@lib/instructor/roster-export';
-import { todayMarket } from '@lib/lab/closes';
-import { standings } from '@lib/lab/contest';
-import {
-  loadContest,
-  loadEntries,
-  loadLabTable,
-  studentNames,
-} from '@lib/lab/lab-db';
-import { BENCHMARK_SYMBOL } from '@lib/lab/universe';
+import { contestResults } from '@lib/lab/contest-standings';
+import { loadContest, loadEntries, studentNames } from '@lib/lab/lab-db';
 
 // CSV of a contest's standings with students' names, for the class's
 // instructor (or an admin). Audit-logged as export_student_data.
@@ -40,16 +33,10 @@ export const GET: APIRoute = async ({ request, locals, url }) => {
     ) {
       return new Response('Forbidden', { status: 403 });
     }
-    const [table, entries] = await Promise.all([
-      loadLabTable(),
-      loadEntries(contestId),
-    ]);
-    const rows = standings(
+    // A history replay lists only students who reached the last month.
+    const { rows } = await contestResults(
       contest,
-      todayMarket(table),
-      table.factors,
-      BENCHMARK_SYMBOL,
-      entries,
+      await loadEntries(contestId),
     );
     const names = await studentNames(
       contest,
@@ -65,7 +52,7 @@ export const GET: APIRoute = async ({ request, locals, url }) => {
         'status',
         'value',
         'total_return',
-        'return_vs_spy',
+        'return_vs_benchmark',
         'volatility',
         'sharpe',
         'max_drawdown',

@@ -4143,6 +4143,22 @@ alter table public.lab_contests
   add constraint lab_contests_title_chk check (char_length(title) between 1 and 80);
 create index if not exists lab_contests_class_idx
   on public.lab_contests (course_slug, semester, starts_on desc);
+-- History replay challenges (2026-12-05): a hidden stretch of the Ken French
+-- monthly data, `replay_months` long from `replay_start` (YYYY-MM). Students
+-- never receive replay_start until they finish; the server does the cutting.
+alter table public.lab_contests add column if not exists kind text not null default 'today';
+alter table public.lab_contests add column if not exists replay_start text;
+alter table public.lab_contests add column if not exists replay_months integer;
+alter table public.lab_contests drop constraint if exists lab_contests_kind_chk;
+alter table public.lab_contests
+  add constraint lab_contests_kind_chk check (
+    (kind = 'today' and replay_start is null and replay_months is null)
+    or (
+      kind = 'replay'
+      and replay_start ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'
+      and replay_months in (12, 24, 36, 60)
+    )
+  );
 alter table public.lab_contests enable row level security;
 
 create table if not exists public.lab_entries (
@@ -4163,6 +4179,12 @@ alter table public.lab_entries
 create unique index if not exists lab_entries_nickname_idx
   on public.lab_entries (contest_id, lower(nickname));
 create index if not exists lab_entries_user_idx on public.lab_entries (user_id);
+-- Months of a history replay challenge revealed to this student so far.
+alter table public.lab_entries
+  add column if not exists replay_progress integer not null default 0;
+alter table public.lab_entries drop constraint if exists lab_entries_progress_chk;
+alter table public.lab_entries
+  add constraint lab_entries_progress_chk check (replay_progress between 0 and 60);
 alter table public.lab_entries enable row level security;
 
 create or replace function public.purge_old_lab_entries(p_days integer default 365)

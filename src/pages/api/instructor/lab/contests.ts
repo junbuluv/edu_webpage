@@ -8,6 +8,9 @@ import { canManageClass } from '@lib/instructor/class-access';
 import { newYorkDate } from '@lib/lab/closes';
 import { contestFormError, type MessageCode } from '@lib/lab/contest';
 import { loadContest } from '@lib/lab/lab-db';
+import { challengeError } from '@lib/lab/replay-contest';
+import type { ReplayData } from '@lib/lab/replay';
+import replayData from '@lib/lab/replay.json';
 
 // Create or close a Finance Lab class contest (form post from
 // /instructor/lab). Gate order: signed in, staff, valid fields, then
@@ -37,6 +40,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
       const startsOn = String(form.get('starts_on') ?? '');
       const endsOn = String(form.get('ends_on') ?? '');
       const shorts = form.get('shorts_allowed') === 'on';
+      const kind = form.get('kind') === 'replay' ? 'replay' : 'today';
+      const replayStart =
+        kind === 'replay'
+          ? `${String(form.get('replay_year') ?? '')}-${String(form.get('replay_month') ?? '')}`
+          : null;
+      const replayMonths =
+        kind === 'replay' ? Number(form.get('replay_months') ?? '') : null;
       if (!isCourseSlug(course) || !/^[a-z]+-\d{4}$/.test(semester)) {
         return redirect('invalid_input');
       }
@@ -47,6 +57,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
         newYorkDate(new Date()),
       );
       if (problem) return redirect(problem);
+      if (
+        kind === 'replay' &&
+        challengeError(replayData as ReplayData, replayStart!, replayMonths!)
+      ) {
+        return redirect('replay_period');
+      }
       if (!(await canManageClass(user.id, course, semester, role))) {
         return redirect('forbidden');
       }
@@ -60,6 +76,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
           ends_on: endsOn,
           shorts_allowed: shorts,
           created_by: user.id,
+          kind,
+          replay_start: replayStart,
+          replay_months: replayMonths,
         })
         .select('id')
         .single();
@@ -69,7 +88,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
         actorRole: role as 'instructor' | 'admin',
         action: 'manage_lab_contest',
         targetResource: data.id,
-        metadata: { op: 'create', course, semester, startsOn, endsOn, shorts },
+        metadata: {
+          op: 'create',
+          course,
+          semester,
+          startsOn,
+          endsOn,
+          shorts,
+          kind,
+          replayStart,
+          replayMonths,
+        },
         request,
       });
       return redirect(null, 'created');

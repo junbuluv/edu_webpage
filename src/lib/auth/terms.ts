@@ -5,7 +5,8 @@
 // 2026-12-05: the site renamed Baruch Finance Studio in /terms and /privacy.
 // 2026-12-05.2: /privacy adds Finance Lab class contests (same day, so the
 // version carries a suffix; it still sorts after the pages' date).
-export const CURRENT_TERMS_VERSION = '2026-12-05.2';
+// 2026-12-05.3: /privacy adds the months played in a history replay.
+export const CURRENT_TERMS_VERSION = '2026-12-05.3';
 
 export interface TermsProfile {
   tos_accepted_at: string | null;
