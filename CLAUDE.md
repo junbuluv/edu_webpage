@@ -181,7 +181,15 @@ Path aliases in `tsconfig.json`: `@components/*`, `@layouts/*`, `@lib/*`, `@cont
   `instructorOwnsCourse` in `src/lib/archive/access.ts`. Admins bypass
   assignments; an instructor with none is effectively read-only (the old
   TA). `/admin` grants assignments and offboards departing staff, moving
-  their rows to a successor before the role change (a trigger enforces it)
+  their rows to a successor before the role change (a trigger enforces it).
+  Since 2026-12-06 an admin may also teach: the eight database functions
+  that decide who can be a class's instructor (enrollment guards, roster
+  import, `mutate_enrollment`, scope resolution, progress and quiz writes,
+  the assignment-state guard) accept the instructor or admin role, and the
+  role-change guard also stops a teaching admin being demoted to student
+  without the hand-over (`supabase/tests/admin_teaching.sql`). Read
+  policies that let an instructor see their own students stay
+  instructor-only; admins read through their own policies
 - Device cookie: `src/lib/device.ts` — middleware issues a short-lived
   `workshop_device_id` UUID cookie; workshop attendance stores only its HMAC
   for uniqueness, never the raw cookie or submitted coordinates
@@ -306,7 +314,8 @@ CI config: `.github/workflows/ci.yml`. Four jobs:
   (drop/create policy name mismatches, ALTER TYPE + use-in-same-txn). It then
   runs the RLS suites (`supabase/tests/security_hardening_rls.sql` and
   `lesson_tutor_rls.sql`); both count rows, so they need a database with no
-  other fixtures. Step "Check privilege hygiene"
+  other fixtures. `admin_teaching.sql` runs after them inside a transaction
+  that rolls back. Step "Check privilege hygiene"
   (`supabase/tests/privilege_hygiene.sql`) fails if any public table is left
   to default privileges (anon holds anything, authenticated holds a
   table-level write or DDL privilege, or `service_role` cannot read) or a

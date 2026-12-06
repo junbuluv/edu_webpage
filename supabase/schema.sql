@@ -1065,7 +1065,7 @@ begin
        and ta.course_slug = p_course_slug
        and ta.semester = p_semester
        and ta.active
-       and p.role = 'instructor'
+       and p.role in ('instructor', 'admin')
   ) then
     return false;
   end if;
@@ -1141,7 +1141,7 @@ as $$
        and ta.active
       join public.profiles p
         on p.id = e.instructor_id
-       and p.role = 'instructor'
+       and p.role in ('instructor', 'admin')
      where e.user_id = p_user_id
        and e.course_slug = p_course_slug
   )
@@ -1210,7 +1210,7 @@ begin
      and ta.active
     join public.profiles p
       on p.id = e.instructor_id
-     and p.role = 'instructor'
+     and p.role in ('instructor', 'admin')
    where e.user_id = p_user_id
      and e.course_slug = p_course_slug;
 
@@ -1394,7 +1394,7 @@ begin
      and ta.active
     join public.profiles p
       on p.id = e.instructor_id
-     and p.role = 'instructor'
+     and p.role in ('instructor', 'admin')
    where e.user_id = p_user_id
      and e.course_slug = p_course_slug;
   if v_scope_count > 1 then
@@ -2267,7 +2267,7 @@ begin
        and ta.course_slug = new.course_slug
        and ta.semester = new.semester
        and ta.active
-       and p.role = 'instructor'
+       and p.role in ('instructor', 'admin')
   ) then
     raise exception 'an active instructor teaching assignment is required'
       using errcode = '23514';
@@ -2316,7 +2316,7 @@ begin
 
   if new.active and not exists (
     select 1 from public.profiles p
-     where p.id = new.instructor_id and p.role = 'instructor'
+     where p.id = new.instructor_id and p.role in ('instructor', 'admin')
   ) then
     raise exception 'teaching assignments require an instructor profile'
       using errcode = '23514';
@@ -2353,7 +2353,9 @@ begin
       pg_catalog.hashtextextended('instructor:' || new.id::text, 0)
     );
   end if;
-  if old.role = 'instructor' and new.role = 'student' then
+  -- An admin can also teach a class (2026-12-06), so demoting either one to
+  -- student needs the same hand-over of the rows they own.
+  if old.role in ('instructor', 'admin') and new.role = 'student' then
     v_offboard_transfer :=
       current_setting('app.offboard_scope_transfer', true) = 'on'
       and nullif(
@@ -3124,7 +3126,7 @@ begin
        and ta.course_slug = p_course_slug
        and ta.semester = p_semester
        and ta.active
-       and p.role = 'instructor'
+       and p.role in ('instructor', 'admin')
   ) then
     return false;
   end if;
@@ -3340,7 +3342,7 @@ begin
        and ta.course_slug = p_course_slug
        and ta.semester = p_semester
        and ta.active
-       and p.role = 'instructor'
+       and p.role in ('instructor', 'admin')
   ) then
     return false;
   end if;

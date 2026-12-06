@@ -104,6 +104,11 @@ jobs:
       - name: Exercise the signup allowlist hook
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/signup_hook.sql
 
+      # An admin with an active teaching assignment can teach a class
+      # (2026-12-06). Rolls back, so it leaves no rows.
+      - name: Check that admins can teach
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/admin_teaching.sql
+
       # ECO 1002 was retired on 2026-11-25, together with per-day workshop
       # sections and lecture videos. Production was built while schema.sql
       # still had both courses, so rehearse that database here: build it from
@@ -125,6 +130,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/lesson_tutor_rls.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/privilege_hygiene.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/signup_hook.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/admin_teaching.sql
 
   # Deterministic copyright gate over lesson MDX + quiz JSON: missing figure
   # credit, external/hotlinked images, references to the gitignored materials/
