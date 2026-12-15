@@ -92,8 +92,8 @@ test("the deal is the lesson's, on a $500M pool", () => {
   assert.ok(near(sum(perYear), 26.615));
 
   assert.deepEqual(FEES, {
-    senior: { min: 0.001, max: 0.0025, default: 0.0015 },
-    sub: { min: 0.001, max: 0.005, default: 0.0035 },
+    senior: { min: 0.001, max: 0.005, default: 0.0015 },
+    sub: { min: 0.001, max: 0.01, default: 0.0035 },
   });
   assert.deepEqual(INCENTIVE, { share: 0.2, hurdle: 0.12 });
 });

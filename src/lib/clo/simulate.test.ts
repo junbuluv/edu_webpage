@@ -394,6 +394,23 @@ test('launch test', () => {
   }
 });
 
+test('fees above what equity buyers accept fail the launch test', () => {
+  for (const seed of range(1, 20)) {
+    const pool = fillTypical(seed, []);
+    assert.ok(
+      projectEquityReturn(seed, pool, FEES.senior.max, FEES.sub.max) <
+        LAUNCH_HURDLE,
+      `seed ${seed}`,
+    );
+    // The subordinated fee alone, at its highest, is already too much.
+    assert.ok(
+      projectEquityReturn(seed, pool, FEES.senior.default, FEES.sub.max) <
+        LAUNCH_HURDLE,
+      `seed ${seed}`,
+    );
+  }
+});
+
 test('the incentive fee starts when the equity has earned 12% a year', () => {
   let paying = 0;
   for (const seed of range(1, 30)) {
@@ -483,6 +500,7 @@ test('the launch test is the base case the game describes', () => {
       [0.0015, 0.0035],
       [0.001, 0.001],
       [0.0025, 0.005],
+      [FEES.senior.max, FEES.sub.max],
     ])
       assert.ok(
         near(

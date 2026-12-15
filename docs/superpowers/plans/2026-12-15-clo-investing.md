@@ -17,7 +17,7 @@
 - Pure modules import siblings with a `.ts` extension (`import { mulberry32 } from '../cases/random.ts';`) and never use `@lib` aliases. Components import them as `@lib/clo/<module>`.
 - All money in **$ millions**. Rates are decimals per year (`0.04` = 4%). Quarters are integers: 0 = launch, 1..16 = reinvestment period, 17..32 = the rest of the deal; the deal ends after quarter 32.
 - Pool $500M; notes AAA 310, AA 60, A 30, BBB 30, BB 25; equity 45 (the lesson's `ILLUSTRATIVE_TRANCHES` x 5). SOFR 0.04 fixed. Note spreads AAA 0.013, AA 0.018, A 0.023, BBB 0.033, BB 0.065.
-- Senior fee 0.0010 to 0.0025 (default 0.0015); subordinated fee 0.0010 to 0.0050 (default 0.0035); incentive fee fixed: 20% of equity cash after the equity's return since launch reaches 12% a year. No incentive slider.
+- Senior fee 0.0010 to 0.0050 (default 0.0015); subordinated fee 0.0010 to 0.0100 (default 0.0035); the upper ends are above what real deals charge on purpose, so the launch test, not the slider, stops the manager; incentive fee fixed: 20% of equity cash after the equity's return since launch reaches 12% a year. No incentive slider.
 - Launch hurdle: projected equity return >= 0.12. Manager keeps $25M of the $45M equity; outside buyers $20M.
 - Pool: exactly 50 lots of $10M par; at most 7 lots per industry (15% of $500M); bought at menu prices, total cost <= $500M.
 - CCC par above 7.5% of $500M ($37.5M) counts at market price in the tests, taken from the lowest-priced CCC loans first.
@@ -124,7 +124,7 @@ git commit -m "feat: CLO game economy, loans and prices"
 - Produces:
   - `const POOL = 500`, `const SOFR = 0.04`, `const EQUITY = 45`, `const MANAGER_STAKE = 25`, `const LOT = 10`, `const CCC_LIMIT = 0.075`
   - `const NOTES: readonly { name: 'AAA' | 'AA' | 'A' | 'BBB' | 'BB'; size: number; spread: number; ocMin: number }[]` with `ocMin` AAA 1.45, AA 1.25, A 1.16, BBB 1.08, BB 1.05 (illustrative; at a $470M pool only BB fails, matching the lesson's example)
-  - `const FEES = { senior: { min: 0.001, max: 0.0025, default: 0.0015 }, sub: { min: 0.001, max: 0.005, default: 0.0035 } }`, `const INCENTIVE = { share: 0.2, hurdle: 0.12 }`
+  - `const FEES = { senior: { min: 0.001, max: 0.005, default: 0.0015 }, sub: { min: 0.001, max: 0.01, default: 0.0035 } }`, `const INCENTIVE = { share: 0.2, hurdle: 0.12 }`
   - `interface Collateral { performingPar: number; ccc: { par: number; price: number }[]; defaultedRecovery: number; principalCash: number }` (`performingPar` includes CCC par)
   - `ocNumerator(c: Collateral): number`
   - `interface TestResult { name: string; ratio: number; min: number; pass: boolean }`
@@ -326,7 +326,7 @@ Page `manager.astro`: copies `replay.astro`'s layout (breadcrumb "Finance Lab ·
 
 - [ ] **Step 1: Build the components and page**
 - [ ] **Step 2: Run** `npm run typecheck` and `node --test src/lib/a11y/*.test.ts src/lib/theme/*.test.ts` (expected: PASS, no new findings)
-- [ ] **Step 3: Check in the browser**: `npm run dev`, open `/lab/clo/manager`: fill the pool, raise the subordinated fee to 0.50% and see the Launch button disable with the 12% sentence, launch at defaults, sell and buy a loan, refuse an over-cash buy, reload (same quarter, same holdings), click "Next quarter" twice quickly (advances two quarters, never past 16), run to the end, see results.
+- [ ] **Step 3: Check in the browser**: `npm run dev`, open `/lab/clo/manager`: fill the pool, raise the subordinated fee to 1.00% and see the Launch button disable with the 12% sentence, launch at defaults, sell and buy a loan, refuse an over-cash buy, reload (same quarter, same holdings), click "Next quarter" twice quickly (advances two quarters, never past 16), run to the end, see results.
 - [ ] **Step 4: Commit**
 
 ```bash

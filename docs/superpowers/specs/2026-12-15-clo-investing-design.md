@@ -145,9 +145,11 @@ FIN 3610 students first, and anyone visiting the Finance Lab: no sign-in.
   The intro or a tooltip explains it in two sentences.
 - **Fees.** The manager sets two, each a percent of the pool a year, paid
   quarterly:
-  - senior fee, 0.10% to 0.25%, default 0.15%;
-  - subordinated fee, 0.10% to 0.50%, default 0.35%.
-    The defaults add to the lesson's 0.5% a year. The incentive fee is fixed,
+  - senior fee, 0.10% to 0.50%, default 0.15%;
+  - subordinated fee, 0.10% to 1.00%, default 0.35%.
+    The defaults add to the lesson's 0.5% a year. The upper ends are above
+    what real deals charge on purpose, so the launch test, not the slider,
+    is what stops the manager. The incentive fee is fixed,
     as in real deals: 20% of all cash paid to the equity after the equity's
     return since launch (its internal rate of return, the discount rate at
     which the cash received equals the price paid) has reached 12% a year. My
@@ -257,6 +259,9 @@ FIN 3610 students first, and anyone visiting the Finance Lab: no sign-in.
 - The incentive fee is fixed at 20% above a 12% return since launch, with no
   slider; the subordinated fee default is 0.35% so the two set fees add to
   the lesson's 0.5%.
+- The fee sliders reach 0.50% (senior) and 1.00% (subordinated), above what
+  real deals charge on purpose, so the launch test, not the slider, is what
+  stops the manager.
 - Default odds are derived from the Moody's ten-year rates in the Credit Risk
   lesson; recovery stays at the CLO lesson's illustrative 65%.
 - Uninvested cash is reinvested automatically each quarter.

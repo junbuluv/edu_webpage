@@ -46,11 +46,13 @@ export const NOTES: readonly NoteClass[] = [
 
 /**
  * The two fees the manager sets, each a share of the pool a year, with the
- * range the game allows. The defaults add up to the lesson's 0.5%.
+ * range the game allows. The defaults add up to the lesson's 0.5%. The
+ * upper ends are above what real deals charge, on purpose: it is the launch
+ * test, not the range, that stops a manager who asks too much.
  */
 export const FEES = {
-  senior: { min: 0.001, max: 0.0025, default: 0.0015 },
-  sub: { min: 0.001, max: 0.005, default: 0.0035 },
+  senior: { min: 0.001, max: 0.005, default: 0.0015 },
+  sub: { min: 0.001, max: 0.01, default: 0.0035 },
 };
 
 /**
