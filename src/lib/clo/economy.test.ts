@@ -68,23 +68,23 @@ test('drawEconomy is deterministic and starts normal', () => {
 
 test('recessions come about once a decade', () => {
   let withRecession = 0;
-  let spells = 0;
-  let recessionQuarters = 0;
-  for (let seed = 1; seed <= PATHS; seed++) {
-    const { states } = drawEconomy(seed, 32);
-    let any = false;
-    for (let q = 1; q <= 32; q++) {
-      if (states[q] !== 'recession') continue;
-      any = true;
-      recessionQuarters++;
-      if (states[q - 1] === 'normal') spells++;
-    }
-    if (any) withRecession++;
-  }
+  for (let seed = 1; seed <= PATHS; seed++)
+    if (drawEconomy(seed, 32).states.includes('recession')) withRecession++;
   const share = withRecession / PATHS;
   assert.ok(share >= 0.45 && share <= 0.65, `share ${share}`);
-  // A recession still running at quarter 32 counts at the length seen so far.
-  const meanLength = recessionQuarters / spells;
+
+  // Length is measured on one long path, so that the end of a 32-quarter
+  // game does not cut recessions short.
+  const { states } = drawEconomy(1, 200000);
+  let recessions = 0;
+  let recessionQuarters = 0;
+  for (let q = 1; q < states.length; q++) {
+    if (states[q] !== 'recession') continue;
+    recessionQuarters++;
+    if (states[q - 1] === 'normal') recessions++;
+  }
+  const meanLength = recessionQuarters / recessions;
+  assert.ok(recessions > 1000, `${recessions} recessions`);
   assert.ok(meanLength >= 5 && meanLength <= 7, `mean length ${meanLength}`);
 });
 

@@ -91,6 +91,29 @@ test('universe has the stated mix', () => {
   assert.notDeepEqual(universe(1), universe(2));
 });
 
+test('no company takes the name of a real business we know of', () => {
+  // First words the name lists could form that match a real business.
+  const barred = [
+    'Bramblecrest',
+    'Bramblewood',
+    'Brindlewood',
+    'Embercombe',
+    'Embergate',
+    'Emberwood',
+    'Herongate',
+    'Heronwood',
+    'Larchwood',
+    'Sorrelridge',
+    'Tallowmere',
+  ];
+  for (let seed = 1; seed <= 40; seed++)
+    for (const loan of universe(seed))
+      assert.ok(
+        !barred.includes(loan.name.split(' ')[0]),
+        `${loan.name} in game ${seed}`,
+      );
+});
+
 test('fates do not depend on the pool', () => {
   const seed = 42;
   const economy = drawEconomy(seed);

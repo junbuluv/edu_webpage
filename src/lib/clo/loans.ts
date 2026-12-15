@@ -44,8 +44,11 @@ export interface LoanFate {
 }
 
 // Company names are an invented first word plus the industry, for example
-// "Brindlewood Packaging". The first words are made up so that no name can
-// be read as a real borrower.
+// "Thistlemere Packaging". The first words are joined from the two lists
+// below. They were screened by reading the whole list and by web searches
+// on ten of them; BARRED_WORDS holds the ones that matched a real business.
+// The rest were not all searched, so the pages label every company as
+// fictional.
 const NAME_STARTS = [
   'Brindle',
   'Tallow',
@@ -92,6 +95,20 @@ const NAME_ENDS = [
   'moor',
   'ridge',
 ];
+/** Joined words that are the names of real businesses; never used. */
+const BARRED_WORDS = [
+  'Bramblecrest', // garden furniture
+  'Bramblewood', // soap
+  'Brindlewood', // a small UK company
+  'Embercombe', // a retreat centre
+  'Embergate', // computer consulting
+  'Emberwood', // timber crafts
+  'Herongate', // an investment firm
+  'Heronwood', // a plant nursery
+  'Larchwood', // cutting boards
+  'Sorrelridge', // fruit spreads, spelled Sorrell Ridge
+  'Tallowmere', // a video game
+];
 /** How each industry reads in a company name, in INDUSTRIES order. */
 const INDUSTRY_NOUNS = [
   'Software',
@@ -112,9 +129,11 @@ const INDUSTRY_NOUNS = [
 function shuffledPrefixes(rand: () => number): string[] {
   const words: string[] = [];
   for (const start of NAME_STARTS)
-    for (const end of NAME_ENDS)
+    for (const end of NAME_ENDS) {
       // Skip a doubled letter at the join ("Marrowwood").
-      if (start[start.length - 1] !== end[0]) words.push(start + end);
+      if (start[start.length - 1] === end[0]) continue;
+      if (!BARRED_WORDS.includes(start + end)) words.push(start + end);
+    }
   for (let i = words.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [words[i], words[j]] = [words[j], words[i]];
