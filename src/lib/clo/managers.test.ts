@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CCC_LIMIT, FEES, LOT, POOL } from './deal.ts';
 import { QUARTERS, REINVEST_QUARTERS, drawEconomy } from './economy.ts';
-import type { Rating } from './economy.ts';
+import type { Rating, Status } from './economy.ts';
 import { priceOf, universe } from './loans.ts';
 import type { Loan } from './loans.ts';
 import { readyMade } from './managers.ts';
@@ -15,8 +15,9 @@ import {
   poolError,
   projectEquityReturn,
   runDeal,
+  tradeError,
 } from './simulate.ts';
-import type { DealRun, Trade } from './simulate.ts';
+import type { DealRun, Holding, Trade } from './simulate.ts';
 
 /** The whole numbers from `from` to `to`, both included. */
 const range = (from: number, to: number) =>
@@ -24,6 +25,8 @@ const range = (from: number, to: number) =>
 const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 
 const IDS = ['cautious', 'typical', 'bargain', 'fee-heavy', 'quick-seller'];
+/** The deals whose manager trades by a rule. */
+const RULED = ['cautious', 'bargain', 'quick-seller'];
 /** The fee-heavy deal's fees wherever equity buyers accept them. */
 const HEAVY = { senior: 0.002, sub: 0.0065 };
 /** Fees move in steps of 0.05% of the pool a year. */
@@ -73,6 +76,76 @@ const downgraded = (run: DealRun) =>
     .filter((e) => e.kind === 'downgrade')
     .map((e) => e.loanId);
 
+/** What a lot costs to buy, or brings in when sold. */
+const worth = (h: Holding) => (h.price * h.par) / 100;
+const idsOf = (held: Holding[]) => held.map((h) => h.loan.id);
+const lotsHeld = (held: Holding[], status: Status) =>
+  held.filter((h) => h.status === status).length;
+const buyOf = (quarter: number, h: Holding): Trade => ({
+  quarter,
+  side: 'buy',
+  loanId: h.loan.id,
+});
+/** Each lot pays no more for its price than the one before it. */
+function assertBestFirst(bought: Holding[], where: string) {
+  const perPriceNow = (h: Holding) => h.loan.spread / h.price;
+  for (let i = 1; i < bought.length; i++)
+    assert.ok(perPriceNow(bought[i]) <= perPriceNow(bought[i - 1]), where);
+}
+
+/** One call of a rule: the run it was shown and the trades it answered. */
+interface Call {
+  shown: DealRun;
+  trades: Trade[];
+}
+/**
+ * The lots a rule sold and bought in one call, as the run it was shown
+ * lists them: sales among the holdings, purchases on the menu.
+ */
+function dealt({ shown, trades }: Call) {
+  const lot = (from: Holding[], t: Trade) => {
+    const found = from.find((h) => h.loan.id === t.loanId);
+    assert.ok(found, `${t.side} ${t.loanId}, quarter ${shown.quarter}`);
+    return found;
+  };
+  return {
+    sold: trades
+      .filter((t) => t.side === 'sell')
+      .map((t) => lot(shown.holdings, t)),
+    bought: trades
+      .filter((t) => t.side === 'buy')
+      .map((t) => lot(shown.menu, t)),
+  };
+}
+/**
+ * The deal as it stands once a call's trades are made, before the idle
+ * cash is spent: the run the rule was shown, less what it sold, plus what
+ * it bought.
+ */
+function afterTrades(call: Call): DealRun {
+  const { shown } = call;
+  const { sold, bought } = dealt(call);
+  return {
+    ...shown,
+    holdings: [...shown.holdings.filter((h) => !sold.includes(h)), ...bought],
+    menu: shown.menu.filter((h) => !bought.includes(h)),
+    cash: shown.cash + sum(sold.map(worth)) - sum(bought.map(worth)),
+  };
+}
+/**
+ * The loans a deal holds at the close of a quarter of reinvestment, with
+ * their status in that quarter: after its rule has traded and after the
+ * idle cash has been spent.
+ */
+function closeOf(seed: number, d: ReadyMade, quarter: number): Holding[] {
+  const open = runDeal({ ...d.input, seed }, quarter);
+  const auto = open.quarters[quarter].autoBought;
+  return [
+    ...open.holdings,
+    ...open.menu.filter((h) => auto.includes(h.loan.id)),
+  ];
+}
+
 /**
  * Run a ready-made deal with a rule to the end. Each call of the rule is
  * noted: the run it was shown, copied before the call, and its answer. The
@@ -80,7 +153,7 @@ const downgraded = (run: DealRun) =>
  */
 function watch(seed: number, d: ReadyMade) {
   const rule = d.input.rule!;
-  const calls: { shown: DealRun; trades: Trade[] }[] = [];
+  const calls: Call[] = [];
   const run = runDeal(
     {
       ...d.input,
@@ -106,10 +179,10 @@ test('five deals in a fixed order', () => {
       IDS,
     );
     for (const d of deals) assert.deepEqual(d.input.trades, []);
-    // Only the cautious manager and the quick seller trade.
+    // The typical and the fee-heavy deal make no trades of their own.
     assert.deepEqual(
-      deals.map((d) => typeof d.input.rule),
-      ['function', 'undefined', 'undefined', 'undefined', 'function'],
+      deals.filter((d) => d.input.rule).map((d) => d.id),
+      RULED,
     );
   }
 });
@@ -246,28 +319,48 @@ test('one economy', () => {
   }
 });
 
+test("a rule's trades are all carried out, sales first", () => {
+  for (const seed of range(1, 5))
+    for (const id of RULED) {
+      const d = dealOf(seed, id);
+      const { calls } = watch(seed, d);
+      assert.deepEqual(
+        calls.map((c) => c.shown.quarter),
+        range(1, REINVEST_QUARTERS),
+      );
+      for (const call of calls) {
+        const { shown, trades } = call;
+        const where = `${id}, seed ${seed}, quarter ${shown.quarter}`;
+        const { sold, bought } = dealt(call);
+        assert.deepEqual(
+          trades.map((t) => t.side),
+          [...sold.map(() => 'sell'), ...bought.map(() => 'buy')],
+          where,
+        );
+        // The deal after the trades, before the idle cash is spent: nothing
+        // was refused, and the cash is what the trades left.
+        const open = runDeal({ ...d.input, seed }, shown.quarter);
+        const expected = afterTrades(call);
+        assert.deepEqual(idsOf(open.holdings), idsOf(expected.holdings));
+        assert.ok(Math.abs(open.cash - expected.cash) < 1e-9, where);
+      }
+    }
+});
+
 test('the quick seller sells every loan in the quarter it is downgraded', () => {
   let sales = 0;
   for (const seed of range(1, 5)) {
     const quickSeller = dealOf(seed, 'quick-seller');
     const { run, calls } = watch(seed, quickSeller);
-    assert.deepEqual(
-      calls.map((c) => c.shown.quarter),
-      range(1, REINVEST_QUARTERS),
-    );
-    for (const { shown, trades } of calls) {
-      assert.ok(trades.every((t) => t.side === 'sell'));
-      const sold = trades.map((t) => t.loanId);
-      assert.deepEqual([...sold].sort(), downgraded(shown).sort());
+    for (const call of calls) {
+      const { sold, bought } = dealt(call);
+      assert.deepEqual(idsOf(sold).sort(), downgraded(call.shown).sort());
       sales += sold.length;
-      // The sale is carried out: the loan is gone before the idle cash is
-      // spent, and the idle cash does not buy it back.
-      const open = runDeal({ ...quickSeller.input, seed }, shown.quarter);
-      for (const id of sold) {
-        assert.ok(shown.holdings.some((h) => h.loan.id === id));
-        assert.ok(!open.holdings.some((h) => h.loan.id === id));
-        assert.ok(!run.quarters[shown.quarter].autoBought.includes(id));
-      }
+      // It buys nothing itself: the idle cash is spent the typical way,
+      // and never on a loan sold in the same quarter.
+      assert.deepEqual(bought, []);
+      const { autoBought } = run.quarters[call.shown.quarter];
+      for (const id of idsOf(sold)) assert.ok(!autoBought.includes(id));
     }
   }
   assert.ok(sales > 0);
@@ -277,38 +370,203 @@ test('the cautious manager sells a loan in the quarter it falls to CCC', () => {
   let sales = 0;
   let kept = 0;
   for (const seed of range(1, 5)) {
-    const cautious = dealOf(seed, 'cautious');
-    const { calls } = watch(seed, cautious);
-    assert.equal(calls.length, REINVEST_QUARTERS);
-    for (const { shown, trades } of calls) {
-      assert.ok(trades.every((t) => t.side === 'sell'));
-      const sold = trades.map((t) => t.loanId);
+    const { calls } = watch(seed, dealOf(seed, 'cautious'));
+    for (const call of calls) {
+      const { shown } = call;
       const fallen = downgraded(shown).filter(
         (id) => shown.holdings.find((h) => h.loan.id === id)!.status === 'CCC',
       );
-      assert.deepEqual([...sold].sort(), fallen.sort());
-      sales += sold.length;
+      assert.deepEqual(idsOf(dealt(call).sold).sort(), fallen.sort());
+      sales += fallen.length;
       // A loan downgraded from BB to B stays.
       kept += downgraded(shown).length - fallen.length;
-      const open = runDeal({ ...cautious.input, seed }, shown.quarter);
-      for (const id of sold)
-        assert.ok(!open.holdings.some((h) => h.loan.id === id));
     }
   }
   assert.ok(sales > 0);
   assert.ok(kept > 0);
 });
 
+test('the cautious manager reinvests in BB loans, then B loans, never CCC', () => {
+  const boughtOf = { BB: 0, B: 0 };
+  for (const seed of range(1, 20)) {
+    const cautious = dealOf(seed, 'cautious');
+    const { calls } = watch(seed, cautious);
+    for (const call of calls) {
+      const quarter = call.shown.quarter;
+      const where = `seed ${seed}, quarter ${quarter}`;
+      const { bought } = dealt(call);
+      // Every BB lot comes before every B lot, and there is no CCC lot.
+      const bb = bought.filter((h) => h.status === 'BB');
+      const b = bought.filter((h) => h.status === 'B');
+      assert.deepEqual(idsOf(bought), idsOf([...bb, ...b]), where);
+      assertBestFirst(bb, where);
+      assertBestFirst(b, where);
+      boughtOf.BB += bb.length;
+      boughtOf.B += b.length;
+      // It spends all it can: the deal would refuse any BB or B lot more.
+      const open = afterTrades(call);
+      for (const h of open.menu)
+        if (h.status === 'BB' || h.status === 'B')
+          assert.notEqual(tradeError(open, buyOf(quarter, h)), null, where);
+    }
+    // When reinvestment ends it holds more BB lots than the typical deal
+    // and no more CCC lots. It can hold a CCC lot: one that the idle cash
+    // bought the typical way with what the manager could not spend.
+    const [mine, typical] = [cautious, dealOf(seed, 'typical')].map((d) =>
+      closeOf(seed, d, REINVEST_QUARTERS),
+    );
+    assert.ok(lotsHeld(mine, 'BB') > lotsHeld(typical, 'BB'), `seed ${seed}`);
+    assert.ok(
+      lotsHeld(mine, 'CCC') <= lotsHeld(typical, 'CCC'),
+      `seed ${seed}`,
+    );
+  }
+  assert.ok(boughtOf.BB > 0 && boughtOf.B > 0);
+});
+
+test('the bargain manager reinvests in the highest-paying loans, CCC up to seven lots', () => {
+  let cccBought = 0;
+  let moreCcc = 0;
+  for (const seed of range(1, 20)) {
+    const bargain = dealOf(seed, 'bargain');
+    const { run, calls } = watch(seed, bargain);
+    for (const call of calls) {
+      const quarter = call.shown.quarter;
+      const where = `seed ${seed}, quarter ${quarter}`;
+      const { sold, bought } = dealt(call);
+      assert.deepEqual(sold, []);
+      assertBestFirst(bought, where);
+      // It buys a CCC lot only while it holds fewer than seven.
+      const held = lotsHeld(call.shown.holdings, 'CCC');
+      const added = lotsHeld(bought, 'CCC');
+      cccBought += added;
+      assert.ok(added === 0 || held + added <= 7, where);
+      // Its leftover cash buys nothing more the typical way either.
+      assert.deepEqual(run.quarters[quarter].autoBought, [], where);
+      // It spends all it can: the deal would refuse any lot more, unless it
+      // is a CCC lot and the deal holds seven or more.
+      const open = afterTrades(call);
+      const full = lotsHeld(open.holdings, 'CCC') >= 7;
+      for (const h of open.menu)
+        if (!(h.status === 'CCC' && full))
+          assert.notEqual(tradeError(open, buyOf(quarter, h)), null, where);
+    }
+    const [mine, typical] = [bargain, dealOf(seed, 'typical')].map((d) =>
+      closeOf(seed, d, REINVEST_QUARTERS),
+    );
+    if (lotsHeld(mine, 'CCC') > lotsHeld(typical, 'CCC')) moreCcc += 1;
+  }
+  assert.ok(cccBought > 0);
+  // When reinvestment ends it holds more CCC lots than the typical deal in
+  // most games: 20 of these 20 as measured, and 18 are asked for. It can
+  // hold more than seven, because loans it holds are downgraded to CCC.
+  assert.ok(moreCcc >= 18, `${moreCcc} of 20`);
+});
+
+/** A made-up lot of a made-up loan, for a hand-built run. */
+const lot = (
+  id: string,
+  status: Status,
+  industry: number,
+  price = 100,
+): Holding => ({
+  loan: {
+    id,
+    name: id,
+    industry,
+    rating: status === 'D' ? 'B' : status,
+    spread: 0.03,
+    issued: 0,
+    maturity: 28,
+  },
+  status,
+  price,
+  par: LOT,
+});
+/**
+ * A run in quarter 1 with these holdings, menu and cash, in which the
+ * loans named in `fallen` were downgraded this quarter.
+ */
+function runWith(
+  holdings: Holding[],
+  menu: Holding[],
+  cash: number,
+  fallen: string[] = [],
+): DealRun {
+  const real = runDeal({ ...dealOf(1, 'typical').input, seed: 1 }, 1);
+  const events = fallen.map((loanId) => ({
+    loanId,
+    kind: 'downgrade' as const,
+  }));
+  return {
+    ...real,
+    holdings,
+    menu,
+    cash,
+    quarters: [real.quarters[0], { ...real.quarters[1], events }],
+  };
+}
+const tradesOf = (id: string, run: DealRun) =>
+  dealOf(1, id).input.rule!(run).map((t) => `${t.side} ${t.loanId}`);
+
+test('a rule buys what the deal would accept: hand-built cases', () => {
+  // Six BB lots fill most of industry 0.
+  const six = range(1, 6).map((n) => lot(`H${n}`, 'BB', 0));
+  const wanted = lot('M1', 'BB', 0);
+  const cheapCcc = lot('M2', 'CCC', 3, 70);
+
+  // A sale frees a place in its industry, and its money is spent in the
+  // same quarter: $9.5M from the sale and $0.5M of cash buy one $10M lot.
+  const sale = runWith(
+    [...six, lot('H7', 'CCC', 0, 95)],
+    [wanted, cheapCcc],
+    0.5,
+    ['H7'],
+  );
+  assert.deepEqual(tradesOf('cautious', sale), ['sell H7', 'buy M1']);
+  // Without the sale the industry is full and the cash too little.
+  const noSale = runWith([...six, lot('H7', 'B', 0, 95)], [wanted], 0.5);
+  assert.deepEqual(tradesOf('cautious', noSale), []);
+  assert.notEqual(tradeError(noSale, buyOf(1, wanted)), null);
+
+  // A defaulted loan takes no place in its industry.
+  const defaulted = runWith([...six, lot('H7', 'D', 0, 65)], [wanted], 10);
+  assert.equal(tradeError(defaulted, buyOf(1, wanted)), null);
+  assert.deepEqual(tradesOf('cautious', defaulted), ['buy M1']);
+  assert.deepEqual(tradesOf('bargain', defaulted), ['buy M1']);
+
+  // Cash a hair short of the price counts as enough, as it does for the
+  // deal, and cash a cent short does not.
+  const hair = runWith(six, [wanted], 10 - 1e-12);
+  assert.equal(tradeError(hair, buyOf(1, wanted)), null);
+  assert.deepEqual(tradesOf('bargain', hair), ['buy M1']);
+  assert.deepEqual(tradesOf('bargain', runWith(six, [wanted], 9.99)), []);
+
+  // The cautious manager leaves a CCC loan it could pay for; the bargain
+  // manager takes it, unless the deal already holds seven CCC lots.
+  const rich = runWith(six, [cheapCcc], 10);
+  assert.deepEqual(tradesOf('cautious', rich), []);
+  assert.deepEqual(tradesOf('bargain', rich), ['buy M2']);
+  const seven = range(1, 7).map((n) => lot(`C${n}`, 'CCC', n));
+  assert.deepEqual(tradesOf('bargain', runWith(seven, [cheapCcc], 10)), []);
+  assert.deepEqual(
+    tradesOf('bargain', runWith(seven.slice(1), [cheapCcc], 10)),
+    ['buy M2'],
+  );
+
+  // The quick seller sells what was downgraded and buys nothing.
+  assert.deepEqual(tradesOf('quick-seller', sale), ['sell H7']);
+});
+
 test('a rule leaves the run it is shown unchanged', () => {
   for (const seed of range(1, 5))
-    for (const id of ['cautious', 'quick-seller']) {
-      const d = dealOf(seed, id);
+    for (const id of RULED) {
       // `watch` compares the run with a copy made before each call.
-      const { calls } = watch(seed, d);
+      const { calls } = watch(seed, dealOf(seed, id));
       assert.equal(calls.length, REINVEST_QUARTERS);
       assert.ok(
         calls.some((c) => c.trades.length > 0),
-        `${d.id}, ${seed}`,
+        `${id}, seed ${seed}`,
       );
     }
 });
