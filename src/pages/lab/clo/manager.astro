@@ -1,0 +1,87 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import ManagerGame from '@components/lab/clo/ManagerGame';
+import { EQUITY, MANAGER_STAKE, POOL, SOFR } from '@lib/clo/deal';
+import { RECOVERY } from '@lib/clo/economy';
+import { LAUNCH_HURDLE } from '@lib/clo/simulate';
+
+const pct = (rate: number) => `${Math.round(rate * 100)}%`;
+const millions = (amount: number) => `$${amount} million`;
+---
+
+<BaseLayout
+  title="Play the CLO manager"
+  description="A game on running a CLO: build a pool of 50 leveraged loans, set your fees, launch the deal and trade through a random economy for four years."
+>
+  <div class="mx-auto max-w-5xl px-4 py-12">
+    <p class="text-xs font-medium uppercase tracking-wide text-accent">
+      <a href="/lab" class="hover:underline">Finance Lab</a> · <a
+        href="/lab/clo"
+        class="hover:underline">CLO Investing</a
+      >
+    </p>
+    <h1 class="mt-1 text-3xl font-semibold tracking-tight">
+      Play the CLO manager
+    </h1>
+    <p class="mt-3 max-w-measure text-ink-muted">
+      You run a CLO: a company that owns {millions(POOL)} of leveraged loans and pays
+      for them with notes rated AAA down to BB plus {millions(EQUITY)} of equity.
+      You pick the loans, set your fees, then trade for four years as loans are upgraded,
+      downgraded, repaid or defaulted. The deal's last four years run by themselves.
+    </p>
+    <ul
+      class="mt-3 max-w-measure list-disc space-y-1 pl-5 text-sm text-ink-muted"
+    >
+      <li>
+        Your pay is your fees plus the gain or loss on the {
+          millions(MANAGER_STAKE)
+        } of equity you must keep. Fees are paid before the equity gets any cash,
+        and the equity takes the first loss, so weak loans and high fees cost you
+        too.
+      </li>
+      <li>
+        The deal launches only if the buyers of the other {
+          millions(EQUITY - MANAGER_STAKE)
+        } of equity can expect at least {pct(LAUNCH_HURDLE)} a year.
+      </li>
+      <li>
+        The economy is random. Recessions come about once a decade and last
+        about a year and a half on average. You see the quarter you are in,
+        never the ones ahead.
+      </li>
+      <li>
+        Every company in the game is fictional. Your game is saved in this
+        browser only.
+      </li>
+    </ul>
+
+    <div class="mt-8">
+      <ManagerGame client:load />
+    </div>
+
+    <section class="mt-12">
+      <h2 class="text-xl font-semibold">About the numbers</h2>
+      <p class="mt-2 max-w-measure text-sm text-ink-muted">
+        The odds that a loan defaults are derived from Moody's long-run
+        averages, as shown in the <a
+          href="/lessons/fin-3610/credit-risk-and-spreads"
+          class="text-accent underline hover:text-accent-strong"
+          >Credit Risk and Spreads</a
+        > lesson. Loan spreads, recoveries on defaulted loans ({
+          pct(RECOVERY.normal)
+        } in normal times,
+        {pct(RECOVERY.recession)} in a recession), the test minimums and the fees
+        are illustrative. The note sizes and spreads, the order of payments and the
+        tests follow the <a
+          href="/lessons/fin-3610/clos-and-leveraged-loans"
+          class="text-accent underline hover:text-accent-strong">CLO lesson</a
+        >. SOFR is held at {pct(SOFR)} for the whole deal.
+      </p>
+      <p class="mt-2 max-w-measure text-sm text-ink-muted">
+        The upper ends of the two fee sliders are above what real deals charge,
+        on purpose: it is the launch test, not the slider, that stops a manager
+        who asks too much. The incentive fee is fixed.
+      </p>
+    </section>
+  </div>
+</BaseLayout>
