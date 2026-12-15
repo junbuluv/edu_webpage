@@ -166,7 +166,9 @@ const SPREAD_STEP = 0.0005;
 export function universe(seed: number): Loan[] {
   const rand = mulberry32(hashSeed(seed, 'universe'));
   const pick = (n: number) => Math.floor(rand() * n);
-  const prefixes = shuffledPrefixes(rand);
+  // Names draw from their own stream, so barring one more word changes
+  // names only, never a loan's industry, spread or maturity.
+  const prefixes = shuffledPrefixes(mulberry32(hashSeed(seed, 'names')));
   const loans: Loan[] = [];
   const issue = (
     issued: number,

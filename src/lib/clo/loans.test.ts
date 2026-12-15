@@ -2,12 +2,14 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mulberry32 } from '../cases/random.ts';
 import {
   INDUSTRIES,
   MARKET_SPREAD,
   PREPAY,
   QUARTERS,
   drawEconomy,
+  hashSeed,
 } from './economy.ts';
 import type { EconomyPath, EconomyState, Rating, Status } from './economy.ts';
 import { fateOf, priceOf, universe } from './loans.ts';
@@ -89,6 +91,21 @@ test('universe has the stated mix', () => {
     assert.equal(new Set(loans.map((l) => l.industry)).size, 12);
   }
   assert.notDeepEqual(universe(1), universe(2));
+});
+
+test('company names draw from their own random stream', () => {
+  // The loan terms use the 'universe' stream from its first number: the
+  // name shuffle takes none of it, so barring one more word later cannot
+  // move any loan's industry, spread or maturity.
+  for (const seed of [1, 2, 20261215]) {
+    const rand = mulberry32(hashSeed(seed, 'universe'));
+    const pick = (n: number) => Math.floor(rand() * n);
+    const first = universe(seed)[0];
+    assert.equal(first.industry, pick(INDUSTRIES.length));
+    const spread = MARKET_SPREAD.normal.BB + (pick(21) - 5) * 0.0005;
+    assert.ok(near(first.spread, spread), `seed ${seed}: ${first.spread}`);
+    assert.equal(first.maturity, 12 + pick(17));
+  }
 });
 
 test('no company takes the name of a real business we know of', () => {
