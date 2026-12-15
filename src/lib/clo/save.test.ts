@@ -17,6 +17,7 @@ import type { Trade } from './simulate.ts';
 import {
   INVESTOR_KEY,
   MANAGER_KEY,
+  MAX_TRADES,
   newSeed,
   parseInvestorSave,
   parseManagerSave,
@@ -347,8 +348,9 @@ test('a save holds at most 2,000 trades', () => {
       }),
     ),
   });
-  assert.deepEqual(parseManagerSave(many(2000)), many(2000));
-  assert.equal(parseManagerSave(many(2001)), null);
+  assert.equal(MAX_TRADES, 2000);
+  assert.deepEqual(parseManagerSave(many(MAX_TRADES)), many(MAX_TRADES));
+  assert.equal(parseManagerSave(many(MAX_TRADES + 1)), null);
 });
 
 test('investor saves', () => {

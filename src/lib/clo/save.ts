@@ -50,9 +50,10 @@ const MAX_SEED = 2 ** 32 - 1;
 const POOL_LOTS = POOL / LOT;
 /**
  * The most trades a save may hold. Selling the whole pool and buying
- * another in every one of the 16 quarters takes 1,600.
+ * another in every one of the 16 quarters takes 1,600. A page must refuse
+ * a trade past this number: a save holding more would not load again.
  */
-const MAX_TRADES = 2000;
+export const MAX_TRADES = 2000;
 /** The investor chooses among the five deals of `readyMade`. */
 const READY_MADE = 5;
 
