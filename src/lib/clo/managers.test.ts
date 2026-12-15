@@ -319,7 +319,7 @@ test('one economy', () => {
   }
 });
 
-test("a rule's trades are all carried out, sales first", () => {
+test("a rule's trades are all carried out", () => {
   for (const seed of range(1, 5))
     for (const id of RULED) {
       const d = dealOf(seed, id);
@@ -329,14 +329,8 @@ test("a rule's trades are all carried out, sales first", () => {
         range(1, REINVEST_QUARTERS),
       );
       for (const call of calls) {
-        const { shown, trades } = call;
+        const { shown } = call;
         const where = `${id}, seed ${seed}, quarter ${shown.quarter}`;
-        const { sold, bought } = dealt(call);
-        assert.deepEqual(
-          trades.map((t) => t.side),
-          [...sold.map(() => 'sell'), ...bought.map(() => 'buy')],
-          where,
-        );
         // The deal after the trades, before the idle cash is spent: nothing
         // was refused, and the cash is what the trades left.
         const open = runDeal({ ...d.input, seed }, shown.quarter);
@@ -366,35 +360,22 @@ test('the quick seller sells every loan in the quarter it is downgraded', () => 
   assert.ok(sales > 0);
 });
 
-test('the cautious manager sells a loan in the quarter it falls to CCC', () => {
-  let sales = 0;
-  let kept = 0;
-  for (const seed of range(1, 5)) {
-    const { calls } = watch(seed, dealOf(seed, 'cautious'));
-    for (const call of calls) {
-      const { shown } = call;
-      const fallen = downgraded(shown).filter(
-        (id) => shown.holdings.find((h) => h.loan.id === id)!.status === 'CCC',
-      );
-      assert.deepEqual(idsOf(dealt(call).sold).sort(), fallen.sort());
-      sales += fallen.length;
-      // A loan downgraded from BB to B stays.
-      kept += downgraded(shown).length - fallen.length;
-    }
-  }
-  assert.ok(sales > 0);
-  assert.ok(kept > 0);
-});
-
-test('the cautious manager reinvests in BB loans, then B loans, never CCC', () => {
+test('the cautious manager holds every loan and reinvests in BB loans, then B loans', () => {
   const boughtOf = { BB: 0, B: 0 };
+  let fallenAndHeld = 0;
   for (const seed of range(1, 20)) {
     const cautious = dealOf(seed, 'cautious');
     const { calls } = watch(seed, cautious);
     for (const call of calls) {
       const quarter = call.shown.quarter;
       const where = `seed ${seed}, quarter ${quarter}`;
-      const { bought } = dealt(call);
+      const { sold, bought } = dealt(call);
+      // It sells nothing, not even a loan that has just fallen to CCC.
+      assert.deepEqual(sold, [], where);
+      fallenAndHeld += downgraded(call.shown).filter(
+        (id) =>
+          call.shown.holdings.find((h) => h.loan.id === id)!.status === 'CCC',
+      ).length;
       // Every BB lot comes before every B lot, and there is no CCC lot.
       const bb = bought.filter((h) => h.status === 'BB');
       const b = bought.filter((h) => h.status === 'B');
@@ -409,19 +390,14 @@ test('the cautious manager reinvests in BB loans, then B loans, never CCC', () =
         if (h.status === 'BB' || h.status === 'B')
           assert.notEqual(tradeError(open, buyOf(quarter, h)), null, where);
     }
-    // When reinvestment ends it holds more BB lots than the typical deal
-    // and no more CCC lots. It can hold a CCC lot: one that the idle cash
-    // bought the typical way with what the manager could not spend.
+    // When reinvestment ends it holds more BB lots than the typical deal.
     const [mine, typical] = [cautious, dealOf(seed, 'typical')].map((d) =>
       closeOf(seed, d, REINVEST_QUARTERS),
     );
     assert.ok(lotsHeld(mine, 'BB') > lotsHeld(typical, 'BB'), `seed ${seed}`);
-    assert.ok(
-      lotsHeld(mine, 'CCC') <= lotsHeld(typical, 'CCC'),
-      `seed ${seed}`,
-    );
   }
   assert.ok(boughtOf.BB > 0 && boughtOf.B > 0);
+  assert.ok(fallenAndHeld > 0);
 });
 
 test('the bargain manager reinvests in the highest-paying loans, CCC up to seven lots', () => {
@@ -469,13 +445,14 @@ const lot = (
   status: Status,
   industry: number,
   price = 100,
+  spread = 0.03,
 ): Holding => ({
   loan: {
     id,
     name: id,
     industry,
     rating: status === 'D' ? 'B' : status,
-    spread: 0.03,
+    spread,
     issued: 0,
     maturity: 28,
   },
@@ -515,19 +492,18 @@ test('a rule buys what the deal would accept: hand-built cases', () => {
   const wanted = lot('M1', 'BB', 0);
   const cheapCcc = lot('M2', 'CCC', 3, 70);
 
-  // A sale frees a place in its industry, and its money is spent in the
-  // same quarter: $9.5M from the sale and $0.5M of cash buy one $10M lot.
-  const sale = runWith(
+  // A loan that has just fallen to CCC: the quick seller sells it and
+  // buys nothing. The cautious manager holds it, so its industry stays
+  // full and the BB loan there cannot be bought.
+  const fallen = runWith(
     [...six, lot('H7', 'CCC', 0, 95)],
     [wanted, cheapCcc],
-    0.5,
+    10,
     ['H7'],
   );
-  assert.deepEqual(tradesOf('cautious', sale), ['sell H7', 'buy M1']);
-  // Without the sale the industry is full and the cash too little.
-  const noSale = runWith([...six, lot('H7', 'B', 0, 95)], [wanted], 0.5);
-  assert.deepEqual(tradesOf('cautious', noSale), []);
-  assert.notEqual(tradeError(noSale, buyOf(1, wanted)), null);
+  assert.deepEqual(tradesOf('quick-seller', fallen), ['sell H7']);
+  assert.deepEqual(tradesOf('cautious', fallen), []);
+  assert.notEqual(tradeError(fallen, buyOf(1, wanted)), null);
 
   // A defaulted loan takes no place in its industry.
   const defaulted = runWith([...six, lot('H7', 'D', 0, 65)], [wanted], 10);
@@ -542,6 +518,16 @@ test('a rule buys what the deal would accept: hand-built cases', () => {
   assert.deepEqual(tradesOf('bargain', hair), ['buy M1']);
   assert.deepEqual(tradesOf('bargain', runWith(six, [wanted], 9.99)), []);
 
+  // With cash for one lot, the cautious manager takes the BB loan and the
+  // bargain manager the B loan that pays more.
+  const choice = runWith(
+    six,
+    [lot('M3', 'B', 4, 100, 0.045), lot('M4', 'BB', 5, 100, 0.03)],
+    10,
+  );
+  assert.deepEqual(tradesOf('cautious', choice), ['buy M4']);
+  assert.deepEqual(tradesOf('bargain', choice), ['buy M3']);
+
   // The cautious manager leaves a CCC loan it could pay for; the bargain
   // manager takes it, unless the deal already holds seven CCC lots.
   const rich = runWith(six, [cheapCcc], 10);
@@ -553,9 +539,6 @@ test('a rule buys what the deal would accept: hand-built cases', () => {
     tradesOf('bargain', runWith(seven.slice(1), [cheapCcc], 10)),
     ['buy M2'],
   );
-
-  // The quick seller sells what was downgraded and buys nothing.
-  assert.deepEqual(tradesOf('quick-seller', sale), ['sell H7']);
 });
 
 test('a rule leaves the run it is shown unchanged', () => {

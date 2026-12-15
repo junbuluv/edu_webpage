@@ -8,13 +8,7 @@ import { INDUSTRIES } from './economy.ts';
 import type { Status } from './economy.ts';
 import { priceOf, universe } from './loans.ts';
 import { LAUNCH_HURDLE, fillTypical, projectEquityReturn } from './simulate.ts';
-import type {
-  DealInput,
-  DealRun,
-  Holding,
-  ManagerRule,
-  Trade,
-} from './simulate.ts';
+import type { DealInput, Holding, ManagerRule } from './simulate.ts';
 
 export interface ReadyMade {
   /** 'cautious', 'typical', 'bargain', 'fee-heavy' or 'quick-seller'. */
@@ -154,75 +148,57 @@ function heavySubFee(seed: number, loanIds: string[]): number {
   return fee();
 }
 
-/** The loans a deal holds that were downgraded in the open quarter. */
-function downgradedNow(run: DealRun): Holding[] {
-  const downgraded = new Set(
-    run.quarters[run.quarter].events
-      .filter((event) => event.kind === 'downgrade')
-      .map((event) => event.loanId),
-  );
-  return run.holdings.filter((h) => downgraded.has(h.loan.id));
-}
-
 /**
- * A ready-made manager's rule for one quarter of reinvestment. It sells
- * the loans `sells` names. A manager with a `taste` then spends the cash,
- * the sale money included, on the loans it wants. A manager without one
- * buys nothing, and the automatic reinvestment spends the cash the typical
- * way.
+ * The rule of a manager who sells nothing and reinvests by its own
+ * `taste`: each quarter it spends the cash on the loans it wants, so every
+ * loan is held until it repays or defaults.
  *
- * What a manager with a taste leaves is too little for one more lot it
- * wants. The automatic reinvestment still gets that leftover, and buys
- * with it if a loan the manager passed over costs that little: for the
- * cautious manager, a CCC loan trading well below par.
+ * What it leaves is too little for one more lot it wants. The automatic
+ * reinvestment still gets that leftover, and buys with it if a loan the
+ * manager passed over costs that little: for the cautious manager, a CCC
+ * loan trading well below par.
  *
  * The rule reads the run it is given and never changes it; every list it
  * makes is new. It buys from the run's menu, so never a loan the deal
- * holds or has just sold.
+ * holds.
  */
-function ruleOf(
-  sells: (run: DealRun) => Holding[],
-  taste?: Taste,
-): ManagerRule {
-  return (run) => {
-    const sold = sells(run);
-    const kept = run.holdings.filter((h) => !sold.includes(h));
-    // The cash as `runDeal` counts it once the sales are made.
-    let cash = run.cash;
-    for (const h of sold) cash += worth(h);
-    const bought = taste ? picks(taste, run.menu, kept, cash) : [];
-    const trade =
-      (side: Trade['side']) =>
-      (h: Holding): Trade => ({
-        quarter: run.quarter,
-        side,
-        loanId: h.loan.id,
-      });
-    return [...sold.map(trade('sell')), ...bought.map(trade('buy'))];
-  };
+function reinvests(taste: Taste): ManagerRule {
+  return (run) =>
+    picks(taste, run.menu, run.holdings, run.cash).map((h) => ({
+      quarter: run.quarter,
+      side: 'buy',
+      loanId: h.loan.id,
+    }));
 }
 
-/** Sell a loan in the quarter it falls to CCC; reinvest the cautious way. */
-const CAUTIOUS_RULE = ruleOf(
-  (run) => downgradedNow(run).filter((h) => h.status === 'CCC'),
-  CAUTIOUS,
-);
-/** Sell nothing; reinvest in whatever pays the most. */
-const BARGAIN_RULE = ruleOf(() => [], BARGAIN);
-/** Sell every loan in the quarter it is downgraded; buy nothing itself. */
-const QUICK_SELLER_RULE = ruleOf(downgradedNow);
+/**
+ * The quick seller's rule: sell every loan in the quarter it is
+ * downgraded. It buys nothing itself, so the automatic reinvestment spends
+ * the cash the typical way. It reads the run and never changes it.
+ */
+const sellDowngrades: ManagerRule = (run) =>
+  run.quarters[run.quarter].events
+    .filter((event) => event.kind === 'downgrade')
+    .map((event) => ({
+      quarter: run.quarter,
+      side: 'sell',
+      loanId: event.loanId,
+    }));
+
+const CAUTIOUS_RULE = reinvests(CAUTIOUS);
+const BARGAIN_RULE = reinvests(BARGAIN);
 
 /**
  * The five ready-made deals of a game, always in this order:
  *
  * 1. `cautious`: every BB loan the industry limit allows, then the B loans
- *    paying the most for their price, and no CCC loan. Low fees. It sells a
- *    loan in the quarter it falls to CCC and reinvests the same way: BB
- *    loans first, then B loans.
+ *    paying the most for their price, and no CCC loan. Low fees. It
+ *    reinvests the same way, BB loans first, then B loans, and holds every
+ *    loan until it repays or defaults.
  * 2. `typical`: the pool `fillTypical` builds, at the default fees.
  * 3. `bargain`: the loans paying the most for their price, with seven CCC
- *    lots, at the default fees. It reinvests the same way and sells
- *    nothing.
+ *    lots, at the default fees. It reinvests the same way and holds
+ *    every loan too.
  * 4. `fee-heavy`: the typical pool, with a senior fee of 0.20% and a
  *    subordinated fee as high as equity buyers accept, up to 0.65% (see
  *    `heavySubFee`).
@@ -243,7 +219,7 @@ export function readyMade(seed: number): ReadyMade[] {
       id: 'cautious',
       manager: 'Peatbarrow Loan Management',
       style:
-        'Buys BB loans first, then B loans, charges low fees, and sells a loan in the quarter it falls to CCC.',
+        'Buys BB loans first, then B loans, holds them, and charges low fees.',
       input: {
         loanIds: startingPool(seed, CAUTIOUS),
         ...CAUTIOUS_FEES,
@@ -290,7 +266,7 @@ export function readyMade(seed: number): ReadyMade[] {
         loanIds: [...typical],
         ...usual,
         trades: [],
-        rule: QUICK_SELLER_RULE,
+        rule: sellDowngrades,
       },
     },
   ];
