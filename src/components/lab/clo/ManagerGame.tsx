@@ -291,7 +291,7 @@ function LoanTable({
   caption,
   rows,
   empty,
-  marked,
+  rowClass,
   actionHeading,
   action,
 }: {
@@ -299,8 +299,8 @@ function LoanTable({
   rows: Holding[];
   /** What to say when there are no rows. */
   empty: string;
-  /** Loans whose rows are tinted: the ones already in the pool. */
-  marked?: Set<string>;
+  /** Classes that set a row apart: shaded in the pool, muted once traded. */
+  rowClass?: (h: Holding) => string | undefined;
   actionHeading: string;
   action: (h: Holding) => ReactNode;
 }) {
@@ -336,10 +336,7 @@ function LoanTable({
         </thead>
         <tbody>
           {rows.map((h) => (
-            <tr
-              key={h.loan.id}
-              className={marked?.has(h.loan.id) ? 'bg-accent-soft' : undefined}
-            >
+            <tr key={h.loan.id} className={rowClass?.(h)}>
               <th scope="row" className={`${td} text-left font-normal`}>
                 {h.loan.name}
               </th>
@@ -494,7 +491,9 @@ function Build({
           caption="Loans on offer at launch"
           rows={rows}
           empty="No loan on offer matches both filters."
-          marked={picked}
+          rowClass={(h) =>
+            picked.has(h.loan.id) ? 'bg-accent-soft' : undefined
+          }
           actionHeading="Your pool"
           action={(h) => {
             const inPool = picked.has(h.loan.id);
@@ -629,7 +628,7 @@ function TradeNote({
   return (
     <div
       aria-live="polite"
-      className="mt-3 min-h-5 max-w-measure text-pretty text-sm"
+      className="mt-3 min-h-10 max-w-measure text-pretty text-sm"
     >
       {shown && (
         <p
@@ -670,19 +669,58 @@ function Run({
   const last = q >= REINVEST_QUARTERS;
   const pool = describe(run.holdings);
   const cash = money(down(run.cash));
-  const offers = filter.shown(run.menu);
+
+  // Rows keep their place for the whole quarter, so a second quick click
+  // never lands on another loan. Each table starts from the deal as it stood
+  // before this quarter's trades. A loan sold stays in its row marked
+  // "Sold", a loan bought stays on the menu marked "Bought", and a loan
+  // that changes sides is added at the end of the other table.
+  const opening = useMemo(
+    () =>
+      runDeal(
+        {
+          ...inputOf(save),
+          trades: save.trades.filter((t) => t.quarter < save.quarter),
+        },
+        save.quarter,
+      ),
+    [save],
+  );
+  // A loan's rating and price depend on the quarter alone, so any list
+  // that has the loan describes it.
+  const lots = new Map(
+    [...opening.holdings, ...opening.menu, ...run.holdings, ...run.menu].map(
+      (h) => [h.loan.id, h],
+    ),
+  );
+  /** `start`, then the loans this quarter's trades on `side` brought in. */
+  const steady = (start: Holding[], side: Trade['side']) => {
+    const rows = [...start];
+    const listed = new Set(start.map((h) => h.loan.id));
+    for (const t of save.trades) {
+      if (t.quarter !== q || t.side !== side || listed.has(t.loanId)) continue;
+      const lot = lots.get(t.loanId);
+      // A defaulted loan cannot be bought back: it never joins the menu.
+      if (!lot || (side === 'sell' && lot.status === 'D')) continue;
+      listed.add(t.loanId);
+      rows.push(lot);
+    }
+    return rows;
+  };
+  const heldRows = steady(opening.holdings, 'buy');
+  const offers = filter.shown(steady(opening.menu, 'sell'));
+  const held = new Set(run.holdings.map((h) => h.loan.id));
+  const offered = new Set(run.menu.map((h) => h.loan.id));
+  const muted = (active: boolean) => (active ? undefined : 'text-ink-muted');
 
   // Each kind of event with the loans it happened to; a loan whose rating
   // moved is shown with the rating it has now.
-  const statusNow = new Map(
-    [...run.holdings, ...run.menu].map((h) => [h.loan.id, h.status]),
-  );
   const events = EVENT_TITLES.map(([kind, title]) => ({
     title,
     loans: record.events
       .filter((e) => e.kind === kind)
       .map((e) => {
-        const now = statusNow.get(e.loanId);
+        const now = lots.get(e.loanId)?.status;
         const moved = kind === 'upgrade' || kind === 'downgrade';
         return moved && now
           ? `${nameOf(e.loanId)} (now ${now})`
@@ -802,6 +840,7 @@ function Run({
         />
         <p className={`mt-3 ${note}`}>
           Selling a loan sells the whole {money(LOT, 0)} lot at its price. A
+          loan you sell keeps its row, marked Sold, until the next quarter. A
           defaulted loan pays no interest; its recovery arrives two quarters
           after the default. Cash you leave idle is reinvested for you in a
           typical mix at the end of the quarter.
@@ -810,20 +849,29 @@ function Run({
         </p>
         <TradeNote message={message} side="sell" />
         <LoanTable
-          caption="Loans the deal holds"
-          rows={run.holdings}
+          caption="Loans the deal holds, and loans sold this quarter"
+          rows={heldRows}
           empty="The deal holds no loans."
+          rowClass={(h) => muted(held.has(h.loan.id))}
           actionHeading="Sell the lot"
-          action={(h) => (
-            <button
-              type="button"
-              aria-label={`Sell ${h.loan.name}`}
-              onClick={() => onTrade('sell', h)}
-              className={small}
-            >
-              Sell
-            </button>
-          )}
+          action={(h) => {
+            const mine = held.has(h.loan.id);
+            return (
+              <button
+                type="button"
+                disabled={!mine}
+                aria-label={
+                  mine
+                    ? `Sell ${h.loan.name}`
+                    : `${h.loan.name}: sold this quarter`
+                }
+                onClick={() => onTrade('sell', h)}
+                className={small}
+              >
+                {mine ? 'Sell' : 'Sold'}
+              </button>
+            );
+          }}
         />
       </section>
 
@@ -833,28 +881,38 @@ function Run({
         </h3>
         <p className={`mt-1 ${note}`}>
           Each purchase is one {money(LOT, 0)} lot at the price shown, paid from
-          your cash of {cash}. At most 7 of your loans may be in one industry.
-          Every company is fictional.
+          your cash of {cash}. A loan you buy keeps its row here, marked Bought,
+          until the next quarter. At most 7 of your loans may be in one
+          industry. Every company is fictional.
         </p>
         <div className="mt-4 flex flex-wrap items-end gap-4">
           <Filters {...filter} />
         </div>
         <TradeNote message={message} side="buy" />
         <LoanTable
-          caption="Loans offered this quarter"
+          caption="Loans offered this quarter, and loans bought this quarter"
           rows={offers}
           empty="No loan offered this quarter matches both filters."
+          rowClass={(h) => muted(offered.has(h.loan.id))}
           actionHeading={`Buy one ${money(LOT, 0)} lot`}
-          action={(h) => (
-            <button
-              type="button"
-              aria-label={`Buy one ${money(LOT, 0)} lot of ${h.loan.name}`}
-              onClick={() => onTrade('buy', h)}
-              className={small}
-            >
-              Buy
-            </button>
-          )}
+          action={(h) => {
+            const forSale = offered.has(h.loan.id);
+            return (
+              <button
+                type="button"
+                disabled={!forSale}
+                aria-label={
+                  forSale
+                    ? `Buy one ${money(LOT, 0)} lot of ${h.loan.name}`
+                    : `${h.loan.name}: bought this quarter`
+                }
+                onClick={() => onTrade('buy', h)}
+                className={small}
+              >
+                {forSale ? 'Buy' : 'Bought'}
+              </button>
+            );
+          }}
         />
       </section>
     </>
@@ -1115,6 +1173,15 @@ export default function ManagerGame() {
     if (!now?.launched) return;
     const deal = now === save && run ? run : runDeal(inputOf(now), now.quarter);
     const order: Trade = { quarter: now.quarter, side, loanId: lot.loan.id };
+    // A second click that arrives before the page redraws repeats the trade
+    // just made: ignore it, so the first click's message stays.
+    const made = now.trades[now.trades.length - 1];
+    if (
+      made?.quarter === order.quarter &&
+      made.side === side &&
+      made.loanId === order.loanId
+    )
+      return;
     const refusal =
       now.trades.length >= MAX_TRADES ? TRADE_LIMIT : tradeError(deal, order);
     if (refusal) {

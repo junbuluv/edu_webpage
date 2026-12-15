@@ -4,8 +4,9 @@ import type { QuarterRecord } from '@lib/clo/simulate';
 // One quarter of a CLO deal in the Finance Lab's CLO game: where the
 // interest collected from the loans went, in the order it was paid, and
 // each class's overcollateralization test against its minimum. From quarter
-// 17 a third table shows where the repaid principal went. Both CLO games
-// use it, and its number formats.
+// 17 a third table shows where the repaid principal went. A quarter's
+// amounts are small, so these tables show them to two decimals. Both CLO
+// games use it, and its number formats.
 
 /** A number to `digits` decimals, never "-0.0". */
 function fixed(x: number, digits: number): string {
@@ -58,7 +59,7 @@ function AmountRows({ rows }: { rows: [name: string, paid: number][] }) {
       <th scope="row" className={label}>
         {name}
       </th>
-      <td className={amount}>{money(paid)}</td>
+      <td className={amount}>{money(paid, 2)}</td>
     </tr>
   ));
 }
@@ -106,7 +107,7 @@ export default function QuarterReport({ record }: { record: QuarterRecord }) {
                   Interest collected from the loans
                 </th>
                 <td className={`${amount} font-semibold`}>
-                  {money(payments.interest)}
+                  {money(payments.interest, 2)}
                 </td>
               </tr>
               <AmountRows
@@ -124,7 +125,7 @@ export default function QuarterReport({ record }: { record: QuarterRecord }) {
                     Deferred interest on {listed(deferredOn)}: not paid, added
                     to what the notes are owed
                   </th>
-                  <td className={amount}>{money(deferred)}</td>
+                  <td className={amount}>{money(deferred, 2)}</td>
                 </tr>
               )}
               <AmountRows
@@ -139,7 +140,7 @@ export default function QuarterReport({ record }: { record: QuarterRecord }) {
                   Equity
                 </th>
                 <td className={`${amount} font-semibold`}>
-                  {money(payments.toEquity)}
+                  {money(payments.toEquity, 2)}
                 </td>
               </tr>
             </tbody>
@@ -195,7 +196,7 @@ export default function QuarterReport({ record }: { record: QuarterRecord }) {
               The {listed(failed)} {failed.length === 1 ? 'test' : 'tests'}{' '}
               failed
               {payments.diverted > 0
-                ? `, so ${money(payments.diverted)} of interest was paid to ${repaid} instead of flowing further down.`
+                ? `, so ${money(payments.diverted, 2)} of interest was paid to ${repaid} instead of flowing further down.`
                 : ', but no interest was left to repay the notes.'}
             </p>
           )}
