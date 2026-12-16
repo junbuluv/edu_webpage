@@ -623,12 +623,15 @@ test("investor saves keep the equity's decisions, as the deal carried them out",
       },
     ],
     ['a decision that is not an object', { ...save(12), actions: ['call'] }],
+    // The length is checked before any entry is read: reading one throws.
     [
       'too many decisions',
       {
         ...save(12),
-        actions: Array.from({ length: 64 }, (_, i) => ({
-          quarter: 9 + i,
+        actions: Array.from({ length: 64 }, () => ({
+          get quarter(): number {
+            throw new Error('An entry was read');
+          },
           kind: 'refinance',
         })),
       },

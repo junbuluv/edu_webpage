@@ -835,7 +835,7 @@ TYPE` standalone first; on the re-paste it becomes a no-op (since
    `bonds/callable.ts` / `factors/ols.ts` / `clo/{waterfall,economy,loans,deal,simulate,managers,save}.ts` / `lbo/model.ts` /
    `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe,contest,review,replay-contest}.ts`,
    separate from the `@lib`-importing service-role modules. Keep that split
-   when adding testable logic. 555 tests as of 2026-12-16.
+   when adding testable logic. 559 tests as of 2026-12-16.
 4. `npm run build` — must compile cleanly. Build env needs at minimum:
    ```bash
    PUBLIC_SUPABASE_URL=https://placeholder.supabase.co \

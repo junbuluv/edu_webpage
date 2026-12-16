@@ -70,13 +70,13 @@ const millions = (amount: number) => `$${amount} million`;
         One economy hits all five CLOs, and at the end you see how each did.
       </li>
       <li>
-        As the equity you make three decisions, each at the end of a quarter and
-        none in the non-call period, the first {NON_CALL} quarters after launch or
-        after a reset. A <strong>call</strong> sells every loan, repays the notes
-        and ends the deal. A <strong>refinancing</strong> replaces notes at a lower
-        spread when the market for CLO notes is tighter than when the deal launched.
-        A <strong>reset</strong> reprices every class at today's market and gives
-        the deal a new four years of reinvestment and a new eight-year life.
+        As the equity you have three kinds of decision, each made at the end of
+        a quarter and none in the non-call period, the first {NON_CALL} quarters after
+        launch or after a reset. A <strong>call</strong> sells every loan, repays
+        the notes and ends the deal. A <strong>refinancing</strong> replaces each
+        class of notes the market would now lend to for less than the deal pays. A
+        <strong>reset</strong> reprices every class at today's market and gives the
+        deal a new four years of reinvestment and a new eight-year life.
       </li>
       <li>
         Every manager and company in the game is fictional. Your game is saved
@@ -102,7 +102,7 @@ const millions = (amount: number) => `$${amount} million`;
           pct(RECOVERY.recession)
         } in a recession), the test minimums, the fees and the market for CLO notes,
         which in normal times is usually 5% to 20% tighter than at launch and in a
-        recession 30% to 50% wider. A refinancing costs {
+        recession typically 15% to 60% wider. A refinancing costs {
           `${(REFI_COST * 100).toFixed(2)}%`
         } of the notes refinanced and a reset {
           `${(RESET_COST * 100).toFixed(1)}%`

@@ -122,7 +122,10 @@ export interface QuarterRecord {
   events: LoanEvent[];
   /** Where the quarter's interest went. */
   payments: QuarterPayments;
-  /** Where the principal went. Zero until the reinvestment period ends. */
+  /**
+   * Where the principal went. Zero while the deal reinvests, unless it is
+   * called that quarter.
+   */
   principal: { toNotes: number; toEquity: number; incentiveFee: number };
   /** The tests as measured this quarter. Empty at launch. */
   tests: TestResult[];
@@ -625,6 +628,7 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
             ? `Not before quarter ${nonCallEnd + 1}: the ${NON_CALL} quarters after ${wasReset ? 'the reset' : 'launch'} are the non-call period.`
             : null;
     const failed = tests.some((t) => !t.pass);
+    const repaid = owed <= ROUNDING;
     return {
       call: {
         refusal:
@@ -640,11 +644,13 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
       refinance: {
         refusal:
           blocked ??
-          (failed
-            ? 'A coverage test failed this quarter: notes are refinanced only while every test passes.'
-            : cheaper.length === 0
-              ? "No class of notes would pay a lower spread at today's market."
-              : null),
+          (repaid
+            ? 'Every note is repaid.'
+            : failed
+              ? 'A coverage test failed this quarter: notes are refinanced only while every test passes.'
+              : cheaper.length === 0
+                ? "No class of notes would pay a lower spread at today's market."
+                : null),
         classes: cheaper,
         spreads: refinanced,
         saving: saving(refinanced),
@@ -655,9 +661,11 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
           blocked ??
           (wasReset
             ? 'The deal has already been reset once.'
-            : failed
-              ? 'A coverage test failed this quarter: a deal is reset only while every test passes.'
-              : null),
+            : repaid
+              ? 'Every note is repaid, so there is nothing to reset.'
+              : failed
+                ? 'A coverage test failed this quarter: a deal is reset only while every test passes.'
+                : null),
         spreads: market,
         saving: saving(market),
         cost: RESET_COST * owed,
@@ -729,6 +737,10 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
     });
     balances = paid.balances;
     hurdle = paid.hurdle;
+    // shortcut: a cost still unpaid when the deal ends is dropped. It cannot
+    // happen today: a decision needs every test passing, and a quarter's
+    // interest (about 1.9% of the pool) is far above the largest cost (0.5%
+    // of the notes). Take it from the sale proceeds if costs ever grow.
     expenses -= paid.payments.expenses;
     lastTests = paid.tests;
     /** The spreads the notes were paid this quarter. */

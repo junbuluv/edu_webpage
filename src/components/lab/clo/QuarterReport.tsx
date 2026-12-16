@@ -4,8 +4,9 @@ import { fixed, money, percent } from './format';
 
 // One quarter of a CLO deal in the Finance Lab's CLO game: where the
 // interest collected from the loans went, in the order it was paid, and
-// each class's overcollateralization test against its minimum. From quarter
-// 17 a third table shows where the repaid principal went. A quarter's
+// each class's overcollateralization test against its minimum. Once the
+// deal stops reinvesting, or when it is called, a third table shows where
+// the principal went. A quarter's
 // amounts are small, so these tables show them to two decimals. Both CLO
 // games use it.
 

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import { NON_CALL, NOTES, REFI_COST, RESET_COST } from '@lib/clo/deal';
 import type { DealRun, EquityAction } from '@lib/clo/simulate';
@@ -22,9 +23,20 @@ const PAST: Record<EquityAction['kind'], string> = {
   reset: 'reset the deal',
 };
 
-/** "refinanced in quarter 12 and reset the deal in quarter 20". */
+/**
+ * The decisions, one kind at a time, in the order first made: "refinanced
+ * in quarters 9 and 14 and reset the deal in quarter 20".
+ */
 export function decisionsText(actions: EquityAction[]): string {
-  return listed(actions.map((a) => `${PAST[a.kind]} in quarter ${a.quarter}`));
+  const kinds = [...new Set(actions.map((a) => a.kind))];
+  return listed(
+    kinds.map((kind) => {
+      const quarters = actions
+        .filter((a) => a.kind === kind)
+        .map((a) => String(a.quarter));
+      return `${PAST[kind]} in ${pluralize(quarters.length, 'quarter')} ${listed(quarters)}`;
+    }),
+  );
 }
 
 const card = 'flex flex-col rounded-lg border border-slate-200 bg-white p-4';
@@ -60,10 +72,27 @@ export default function EquityDecisions({
   actions: EquityAction[];
   onDecide: (kind: EquityAction['kind'], e?: MouseEvent) => void;
 }) {
+  const record = run.quarters[run.quarter];
+  const decided = record.action;
+  const status = useRef<HTMLParagraphElement>(null);
+  const shown = useRef(decided);
+  // After a refinancing or a reset the button pressed is gone: put focus on
+  // the line that says what happened. Never on load.
+  useEffect(() => {
+    if (decided && decided !== shown.current) status.current?.focus();
+    shown.current = decided;
+  }, [decided]);
+
   const { options } = run;
   if (!options) return null;
-  const record = run.quarters[run.quarter];
   const { call, refinance, reset } = options;
+  const resetAt = actions.find((a) => a.kind === 'reset');
+  /** The classes this quarter's refinancing repriced. */
+  const repriced = NOTES.map((_, i) => i).filter(
+    (i) => run.spreads[i] !== record.spreads[i],
+  );
+  const owedNow = record.balances.reduce((s, b) => s + b, 0);
+  const next = run.quarter + 1;
   const th = 'px-3 py-2 font-semibold';
   const td = 'whitespace-nowrap px-3 py-2 text-right';
   const classes = refinance.classes.map((i) => NOTES[i].name);
@@ -81,6 +110,17 @@ export default function EquityDecisions({
         quarters after launch, and after a reset.
         {actions.length > 0 && ` So far you ${decisionsText(actions)}.`}
       </p>
+      {(decided === 'refinance' || decided === 'reset') && (
+        <p
+          ref={status}
+          tabIndex={-1}
+          className="mt-3 max-w-measure text-pretty rounded border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        >
+          {decided === 'refinance'
+            ? `You refinanced ${listed(repriced.map((i) => NOTES[i].name))} in quarter ${run.quarter}. From quarter ${next} ${repriced.length === 1 ? 'it pays' : 'they pay'} today's spreads, and the cost of ${money(REFI_COST * repriced.reduce((s, i) => s + record.balances[i], 0), 2)} is paid then.`
+            : `You reset the deal in quarter ${run.quarter}. From quarter ${next} every class pays today's spread and the cost of ${money(RESET_COST * owedNow, 2)} is paid; the deal reinvests until quarter ${run.reinvestEnd} and ends in quarter ${run.end}.`}
+        </p>
+      )}
 
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[30rem] border-collapse text-sm lg:w-auto">
@@ -146,6 +186,7 @@ export default function EquityDecisions({
           ) : (
             <div className="mt-3">
               <ConfirmButton
+                key={run.quarter}
                 label="Call the deal"
                 question="Sell every loan and end the deal?"
                 yes="Yes, call it"
@@ -187,25 +228,38 @@ export default function EquityDecisions({
 
         <div className={card}>
           <h4 className="font-semibold">Reset the deal</h4>
-          <p className={`mt-1 ${note}`}>
-            Reprice every class at today's market, reinvest again until quarter{' '}
-            {reset.reinvestEnd}, and end the deal in quarter {reset.end} instead
-            of {run.end}. Allowed once.
-          </p>
-          <Figure
-            label={
-              reset.saving >= 0
-                ? 'Interest saved a year'
-                : 'Extra interest a year'
-            }
-            value={money(Math.abs(reset.saving), 2)}
-            detail={`Costs ${money(reset.cost, 2)} once, ${percent(RESET_COST, 1)} of all the notes, paid from next quarter's interest`}
-          />
-          {reset.refusal ? (
+          {resetAt ? (
+            <p className={`mt-1 ${note}`}>
+              You reset the deal in quarter {resetAt.quarter}. It reinvests
+              until quarter {run.reinvestEnd} and ends in quarter {run.end}. A
+              deal is reset only once.
+            </p>
+          ) : (
+            <>
+              <p className={`mt-1 ${note}`}>
+                Reprice every class at today's market, reinvest again until
+                quarter {reset.reinvestEnd}, and end the deal in quarter{' '}
+                {reset.end} instead of {run.end}. Allowed once.
+              </p>
+              {owedNow > 0 && (
+                <Figure
+                  label={
+                    reset.saving >= 0
+                      ? 'Interest saved a year'
+                      : 'Extra interest a year'
+                  }
+                  value={money(Math.abs(reset.saving), 2)}
+                  detail={`Costs ${money(reset.cost, 2)} once, ${percent(RESET_COST, 1)} of all the notes, paid from next quarter's interest`}
+                />
+              )}
+            </>
+          )}
+          {resetAt ? null : reset.refusal ? (
             <p className={refusalText}>{reset.refusal}</p>
           ) : (
             <div className="mt-3">
               <ConfirmButton
+                key={run.quarter}
                 label="Reset the deal"
                 question={`Reset the deal and run it to quarter ${reset.end}?`}
                 yes="Yes, reset it"

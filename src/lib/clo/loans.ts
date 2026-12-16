@@ -181,8 +181,9 @@ const SPREAD_STEP = 0.0005;
 /**
  * Every loan a game can offer: 90 at launch (ids L000 to L089, 12 to 28
  * quarters to maturity) and 8 more in each of quarters 1 to 47 (20 to 28
- * quarters to maturity). Loans issued after quarter 16 are offered only to
- * a deal that has been reset, whose reinvestment can run to quarter 47. A
+ * quarters to maturity). Only a deal that has been reset can buy a loan
+ * issued after quarter 16, since only its reinvestment runs past 16, to
+ * quarter 47 at most. A
  * loan pays the normal market spread for its rating plus between -0.25%
  * and +0.75%. Illustrative.
  */

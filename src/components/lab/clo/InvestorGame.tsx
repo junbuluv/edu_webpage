@@ -456,14 +456,13 @@ function Results({
         ? 'tied for the lowest'
         : `tied for ${PLACES[higher]}`;
   const ranked = [...rows].sort((a, b) => b.irr - a.irr);
-  // One economy hit all five; the pick's records cover the longest stretch
-  // any of them ran, unless it was called early.
-  const longest = runs.reduce((a, b) =>
-    b.quarters.length > a.quarters.length ? b : a,
-  );
-  const recessions = longest.quarters.filter(
-    (r) => r.state === 'recession',
-  ).length;
+  // One economy hit all five over the 32 quarters they all could run; a
+  // deal that was reset ran on past them.
+  const inRecession = (records: QuarterRecord[]) =>
+    records.filter((r) => r.state === 'recession').length;
+  const recessions = inRecession(alone.quarters.slice(1, QUARTERS + 1));
+  const later = held.quarters.slice(QUARTERS + 1);
+  const laterRecessions = inRecession(later);
   const label = (r: (typeof rows)[number]) =>
     r.i === pick ? `${r.deal.manager} (your pick)` : r.deal.manager;
   const th = 'px-3 py-2 font-semibold';
@@ -482,7 +481,7 @@ function Results({
         </h2>
         <p className="mt-2 max-w-measure text-pretty">
           You bought the equity of {mine.deal.manager}
-          {decided ? ` and ${decisionsText(actions)}` : ''}. Its return was{' '}
+          {decided ? `, then ${decisionsText(actions)}` : ''}. Its return was{' '}
           <strong className="text-heading">{shown} a year</strong>, {place} of
           the five: the equity cost {money(EQUITY, 0)} and was paid{' '}
           {money(mine.cash)} over {endQuarter} quarters.
@@ -504,9 +503,11 @@ function Results({
         )}
         <p className={`mt-2 ${note}`}>
           {recessions === 0
-            ? `The economy stayed normal for all ${longest.quarters.length - 1} quarters.`
-            : `The economy was in a recession in ${recessions} of the ${longest.quarters.length - 1} quarters.`}{' '}
+            ? `The economy stayed normal for all ${QUARTERS} quarters of the deals.`
+            : `The economy was in a recession in ${recessions} of the ${QUARTERS} quarters of the deals.`}{' '}
           The same economy hit all five CLOs.
+          {later.length > 0 &&
+            ` Your CLO ran on to quarter ${endQuarter}, ${laterRecessions === 0 ? 'with no recession in those' : `with a recession in ${laterRecessions} of those`} ${later.length} quarters.`}
         </p>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[40rem] border-collapse text-sm">
