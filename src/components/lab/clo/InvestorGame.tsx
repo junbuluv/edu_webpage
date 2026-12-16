@@ -570,6 +570,11 @@ function Results({
                 <Legend verticalAlign="top" />
                 <ReferenceLine
                   y={EQUITY}
+                  // Keep the cost on the chart when every equity ends below it.
+                  // Recharts 2 matches this line to the axis by its own
+                  // props, which under React 19 lack the default axis id.
+                  ifOverflow="extendDomain"
+                  yAxisId={0}
                   stroke="var(--chart-ref)"
                   strokeDasharray="6 4"
                   label={{
