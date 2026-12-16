@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { MouseEvent, ReactNode, RefObject } from 'react';
 import {
   CCC_LIMIT,
   EQUITY,
@@ -377,7 +377,7 @@ function Build({
   save: ManagerSave;
   heading: HeadingRef;
   change: Change;
-  onLaunch: () => void;
+  onLaunch: (e: MouseEvent) => void;
 }) {
   const filter = useLoanFilter();
   const menu = useMemo(() => launchMenu(save.seed), [save.seed]);
@@ -563,9 +563,7 @@ function Build({
             type="button"
             disabled={!ready}
             aria-describedby="clo-launch-status"
-            onClick={(e) => {
-              if (e.detail <= 1) onLaunch();
-            }}
+            onClick={onLaunch}
             className={primary}
           >
             Launch
@@ -633,9 +631,9 @@ function Run({
   run: DealRun;
   message: Message | null;
   heading: HeadingRef;
-  onTrade: (side: Trade['side'], lot: Holding) => void;
-  onAdvance: (quarters: number) => void;
-  onFinish: () => void;
+  onTrade: (side: Trade['side'], lot: Holding, e: MouseEvent) => void;
+  onAdvance: (quarters: number, e: MouseEvent) => void;
+  onFinish: (e: MouseEvent) => void;
 }) {
   const filter = useLoanFilter();
   const names = useMemo(
@@ -735,7 +733,7 @@ function Run({
         <button
           type="button"
           disabled={last}
-          onClick={() => onAdvance(1)}
+          onClick={(e) => onAdvance(1, e)}
           className={primary}
         >
           Next quarter
@@ -743,7 +741,7 @@ function Run({
         <button
           type="button"
           disabled={last}
-          onClick={() => onAdvance(4)}
+          onClick={(e) => onAdvance(4, e)}
           className={outline}
         >
           Next year
@@ -757,13 +755,7 @@ function Run({
             that repay retire the notes from AAA down, and at the end of year{' '}
             {QUARTERS / 4} the loans still held are sold at their prices.
           </p>
-          <button
-            type="button"
-            onClick={(e) => {
-              if (e.detail <= 1) onFinish();
-            }}
-            className={primary}
-          >
+          <button type="button" onClick={onFinish} className={primary}>
             Run the rest of the deal
           </button>
         </div>
@@ -852,7 +844,7 @@ function Run({
                     ? `Sell ${h.loan.name}`
                     : `${h.loan.name}: sold this quarter`
                 }
-                onClick={() => onTrade('sell', h)}
+                onClick={(e) => onTrade('sell', h, e)}
                 className={small}
               >
                 {mine ? 'Sell' : 'Sold'}
@@ -893,7 +885,7 @@ function Run({
                     ? `Buy one ${money(LOT, 0)} lot of ${h.loan.name}`
                     : `${h.loan.name}: bought this quarter`
                 }
-                onClick={() => onTrade('buy', h)}
+                onClick={(e) => onTrade('buy', h, e)}
                 className={small}
               >
                 {forSale ? 'Buy' : 'Bought'}
@@ -1032,6 +1024,8 @@ export default function ManagerGame() {
   const latest = useRef<ManagerSave | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const moveFocus = useRef(false);
+  // True from a click that changes the stage until the next fresh click.
+  const staged = useRef(false);
 
   function persist(next: ManagerSave) {
     latest.current = next;
@@ -1076,15 +1070,32 @@ export default function ManagerGame() {
     if (after) persist(after);
   };
 
-  function launch() {
+  /**
+   * Whether a click is the second click of a double click whose first click
+   * changed the stage. The page under the pointer is new by then, so that
+   * click must not press whatever button now lies there.
+   */
+  function stray(e: MouseEvent): boolean {
+    if (e.detail <= 1) staged.current = false;
+    return staged.current;
+  }
+
+  function newStage() {
+    moveFocus.current = true;
+    staged.current = true;
+  }
+
+  function launch(e: MouseEvent) {
+    if (stray(e)) return;
     change((now) => {
       if (now.launched || !launchTest(now).ready) return null;
-      moveFocus.current = true;
+      newStage();
       return { ...now, launched: true, quarter: 1 };
     });
   }
 
-  function advance(quarters: number) {
+  function advance(quarters: number, e: MouseEvent) {
+    if (stray(e)) return;
     setMessage(null);
     change((now) =>
       now.launched && now.quarter < REINVEST_QUARTERS
@@ -1096,16 +1107,18 @@ export default function ManagerGame() {
     );
   }
 
-  function finish() {
+  function finish(e: MouseEvent) {
+    if (stray(e)) return;
     setMessage(null);
     change((now) => {
       if (!now.launched || now.quarter !== REINVEST_QUARTERS) return null;
-      moveFocus.current = true;
+      newStage();
       return { ...now, quarter: QUARTERS };
     });
   }
 
-  function trade(side: Trade['side'], lot: Holding) {
+  function trade(side: Trade['side'], lot: Holding, e: MouseEvent) {
+    if (stray(e)) return;
     const now = latest.current;
     if (!now?.launched) return;
     const deal = now === save && run ? run : runDeal(inputOf(now), now.quarter);
@@ -1138,7 +1151,7 @@ export default function ManagerGame() {
   }
 
   function newGame() {
-    moveFocus.current = true;
+    newStage();
     setMessage(null);
     persist(freshGame());
   }
