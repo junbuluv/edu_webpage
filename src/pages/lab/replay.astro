@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
+import LabTabs from '@components/lab/LabTabs.astro';
 import ReplayTrader from '@components/lab/ReplayTrader';
 import data from '@lib/lab/replay.json';
 import { monthKeys, monthLabel } from '@lib/lab/replay';
@@ -12,6 +13,7 @@ const lastMonth = monthLabel(monthKeys(data.start, data.rf.length).at(-1)!);
   description="Paper trading through US stock market history since 1926: buy and sell the market, industries and size-and-value portfolios with pretend cash."
 >
   <div class="mx-auto max-w-5xl px-4 py-12">
+    <LabTabs current="trading" />
     <p class="text-xs font-medium uppercase tracking-wide text-accent">
       <a href="/lab" class="hover:underline">Finance Lab</a> · Paper trading
     </p>

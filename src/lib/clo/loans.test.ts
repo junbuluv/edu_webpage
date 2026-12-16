@@ -29,7 +29,7 @@ const B_LOAN: Loan = {
   name: 'Test Packaging',
   industry: 11,
   rating: 'B',
-  spread: 0.04,
+  spread: 0.035,
   issued: 0,
   maturity: 12,
 };
@@ -269,9 +269,9 @@ test('a recession is harder on loans in the industries it hits', () => {
 test('prices', () => {
   // Paying the market spread for its rating, a loan is worth par.
   assert.equal(priceOf(B_LOAN, 'B', 'normal', 0), 100);
-  // Downgraded to CCC it pays 3% a year too little, for three years.
-  assert.ok(near(priceOf(B_LOAN, 'CCC', 'normal', 0), 91));
-  assert.ok(priceOf(B_LOAN, 'CCC', 'recession', 0) < 91);
+  // Downgraded to CCC it pays 2.5% a year too little, for three years.
+  assert.ok(near(priceOf(B_LOAN, 'CCC', 'normal', 0), 92.5));
+  assert.ok(priceOf(B_LOAN, 'CCC', 'recession', 0) < 92.5);
   // In a recession the market wants more even with no downgrade.
   assert.ok(priceOf(B_LOAN, 'B', 'recession', 0) < 100);
   // A defaulted loan is worth what it is expected to recover.
@@ -288,11 +288,11 @@ test('a loan paying more than the market wants never trades above 100', () => {
 
 test('the discount counts at most three years, and shrinks to maturity', () => {
   const long: Loan = { ...B_LOAN, maturity: 28 };
-  assert.ok(near(priceOf(long, 'CCC', 'normal', 0), 91));
-  assert.ok(near(priceOf(long, 'CCC', 'normal', 16), 91));
-  // Two years left: 100 - 3 x 2.
-  assert.ok(near(priceOf(long, 'CCC', 'normal', 20), 94));
-  assert.ok(near(priceOf(long, 'CCC', 'normal', 27), 99.25));
+  assert.ok(near(priceOf(long, 'CCC', 'normal', 0), 92.5));
+  assert.ok(near(priceOf(long, 'CCC', 'normal', 16), 92.5));
+  // Two years left: 100 - 2.5 x 2.
+  assert.ok(near(priceOf(long, 'CCC', 'normal', 20), 95));
+  assert.ok(near(priceOf(long, 'CCC', 'normal', 27), 99.375));
   assert.equal(priceOf(long, 'CCC', 'normal', 28), 100);
   assert.equal(priceOf(long, 'CCC', 'normal', 30), 100);
   assert.equal(priceOf({ ...long, spread: 0.09 }, 'CCC', 'normal', 30), 100);

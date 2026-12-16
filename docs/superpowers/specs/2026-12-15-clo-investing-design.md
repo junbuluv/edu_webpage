@@ -33,8 +33,10 @@ FIN 3610 students first, and anyone visiting the Finance Lab: no sign-in.
 3. **A random economy drives everything.** Each game draws its own path:
    mostly normal times, sometimes a recession when defaults, downgrades and
    price drops arrive together. Default odds by rating follow Moody's
-   long-run averages, and loans pay realistic spreads (B loans about
-   SOFR + 4%) so a typical pool can still launch. Games therefore run harsher
+   long-run averages, and B loans pay SOFR + 3.5% as in the CLO lesson
+   (changed 2026-12-16 from about SOFR + 4%, which gave a typical equity a
+   median near 19% a year against the lesson's 9.9% average; now about 13%,
+   with a mean near 8%). Games therefore run harsher
    than the CLO lesson's 2%-a-year example, and the intro says so. No
    historical paths.
 4. **The manager's score is fees earned, with two checks on greed.**
@@ -166,8 +168,8 @@ FIN 3610 students first, and anyone visiting the Finance Lab: no sign-in.
   current state, never the future.
 - **Loans:** fictional companies with made-up but plain names (no real
   brands), each with an industry (about 12), a rating (BB, B or CCC), a
-  spread over SOFR set near today's market for its rating (B about 4%; the
-  builder picks BB and CCC levels and labels them illustrative), a price and
+  spread over SOFR near the CLO lesson's for its rating (B 3.5%, BB 2.25%,
+  CCC 6% in normal times, illustrative), a price and
   a maturity.
 - **Rating changes and defaults:** a quarterly transition table by rating,
   calibrated so that, averaged over normal times and recessions, ten-year
@@ -197,8 +199,11 @@ FIN 3610 students first, and anyone visiting the Finance Lab: no sign-in.
 2. **Set the fees** with two labeled sliders, senior and subordinated; the
    incentive fee is fixed.
 3. **Launch test.** The page shows the equity's projected annual return under
-   a base case: every loan defaults at its long-run average rate, no
-   recession, no trading, and the incentive fee included. At 12% or more the
+   a base case in which equity buyers assume normal times last: every loan
+   defaults at its rating's normal-times rate, with no recession, no
+   downgrade and no trading, and the incentive fee included (changed
+   2026-12-16 from each rating's long-run average rate, so a typical pool
+   still launches at the lower spreads). At 12% or more the
    deal launches; below, the page says why and the student adjusts loans or
    fees. The manager keeps $25 million of the equity and outside buyers take
    the other $20 million.

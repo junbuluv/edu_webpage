@@ -219,10 +219,14 @@ test('they differ', () => {
 test('fees', () => {
   for (const seed of range(1, 20)) {
     const [cautious, typical, bargain, feeHeavy, quickSeller] = readyMade(seed);
-    assert.deepEqual(fees(cautious), [0.001, 0.0025]);
+    assert.deepEqual(fees(cautious), [0.001, 0.0015]);
     for (const d of [typical, bargain, quickSeller])
       assert.deepEqual(fees(d), [FEES.senior.default, FEES.sub.default]);
-    assert.deepEqual(fees(feeHeavy), [HEAVY.senior, HEAVY.sub]);
+    // Its subordinated fee is above the typical one and at most 0.65%; the
+    // next test checks how it is chosen.
+    const [senior, sub] = fees(feeHeavy);
+    assert.equal(senior, HEAVY.senior);
+    assert.ok(sub > FEES.sub.default && sub <= HEAVY.sub, `seed ${seed}`);
   }
 });
 

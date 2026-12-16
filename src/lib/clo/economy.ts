@@ -36,10 +36,13 @@ export const RECOVERY: Record<EconomyState, number> = {
   recession: 0.45,
 };
 
-/** Spread over SOFR the market asks of each rating. Illustrative. */
+/**
+ * Spread over SOFR the market asks of each rating. B loans pay SOFR + 3.5%
+ * in normal times, as in the CLO lesson's example. Illustrative.
+ */
 export const MARKET_SPREAD: Record<EconomyState, Record<Rating, number>> = {
-  normal: { BB: 0.0275, B: 0.04, CCC: 0.07 },
-  recession: { BB: 0.045, B: 0.065, CCC: 0.12 },
+  normal: { BB: 0.0225, B: 0.035, CCC: 0.06 },
+  recession: { BB: 0.04, B: 0.06, CCC: 0.11 },
 };
 
 /** Chance per quarter that a loan repays early at par. Illustrative. */
@@ -139,6 +142,9 @@ const NORMAL: Record<Rating, Odds> = {
   B: { up: 0.01, down: 0.015, default: 0.0035 },
   CCC: { up: 0.03, down: 0, default: 0.022 },
 };
+
+/** Chance that a loan rated `rating` defaults in one normal quarter. */
+export const normalDefault = (rating: Rating): number => NORMAL[rating].default;
 
 const TRANSITIONS: Record<EconomyState, Record<Rating, Odds>> = {
   normal: NORMAL,

@@ -30,7 +30,7 @@ const INDUSTRY_LOTS = 7;
 const ROUNDING = 1e-9;
 
 /** The cautious deal's fees, each a share of the pool a year. */
-const CAUTIOUS_FEES = { seniorFee: 0.001, subFee: 0.0025 };
+const CAUTIOUS_FEES = { seniorFee: 0.001, subFee: 0.0015 };
 /** The fee-heavy deal's senior fee. */
 const HEAVY_SENIOR_FEE = 0.002;
 /**
@@ -135,7 +135,7 @@ function startingPool(seed: number, taste: Taste): string[] {
  * The fee-heavy deal's subordinated fee on a pool: as much as equity
  * buyers accept, up to 0.65% of the pool a year. It starts at 0.65% and
  * comes down in steps of 0.05% until the launch test passes, never under
- * 0.40%. In about nine games in ten 0.65% passes.
+ * 0.40%. It comes out at 0.55% most often.
  */
 function heavySubFee(seed: number, loanIds: string[]): number {
   let steps = HEAVY_SUB_STEPS.most;

@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
+import LabTabs from '@components/lab/LabTabs.astro';
 import ContestTrader from '@components/lab/ContestTrader';
 import ReplayChallengeTrader from '@components/lab/ReplayChallengeTrader';
 import { isCourseSlug } from '@lib/courses';
@@ -157,6 +158,7 @@ const assets = replayData.assets.map((a) => ({ id: a.id, name: a.name }));
 
 <BaseLayout title={contest ? `${contest.title} — Finance Lab` : 'Contest'}>
   <div class="mx-auto max-w-5xl px-4 py-12">
+    <LabTabs current="trading" />
     <p class="text-xs font-medium uppercase tracking-wide text-accent">
       <a href="/lab" class="hover:underline">Finance Lab</a> ·
       <a href="/lab/contests" class="hover:underline">Class contests</a>
