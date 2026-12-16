@@ -8,6 +8,7 @@ import {
   MARKET_SPREAD,
   PREPAY,
   RECOVERY,
+  LONGEST,
   REINVEST_QUARTERS,
   hashSeed,
   stepRating,
@@ -47,6 +48,8 @@ export interface LoanFate {
 // "Thistlemere Packaging". The first words are joined from the two lists
 // below. They were screened by reading the whole list and by web searches
 // on ten of them; BARRED_WORDS holds the ones that matched a real business.
+// The words of LATER_NAME_ENDS were screened the same way on 2026-12-16
+// (eight searched, none matched; known words, places and names barred).
 // The rest were not all searched, so the pages label every company as
 // fictional.
 const NAME_STARTS = [
@@ -95,6 +98,12 @@ const NAME_ENDS = [
   'moor',
   'ridge',
 ];
+/**
+ * More endings, for the loans that come to market after quarter 16, which
+ * only a deal that has been reset can buy. Their words come after every
+ * word of the first lists, so no earlier company changes its name.
+ */
+const LATER_NAME_ENDS = ['brook', 'ton', 'hurst', 'thorpe', 'dale', 'shaw'];
 /** Joined words that are the names of real businesses; never used. */
 const BARRED_WORDS = [
   'Bramblecrest', // garden furniture
@@ -102,10 +111,15 @@ const BARRED_WORDS = [
   'Brindlewood', // a small UK company
   'Embercombe', // a retreat centre
   'Embergate', // computer consulting
+  'Emberton', // a village
   'Emberwood', // timber crafts
+  'Herondale', // a family in a novel series
   'Herongate', // an investment firm
+  'Heronshaw', // an old word for a heron
   'Heronwood', // a plant nursery
+  'Kettlebrook', // a place
   'Larchwood', // cutting boards
+  'Nettleton', // a village and a surname
   'Sorrelridge', // fruit spreads, spelled Sorrell Ridge
   'Tallowmere', // a video game
 ];
@@ -125,20 +139,27 @@ const INDUSTRY_NOUNS = [
   'Packaging',
 ];
 
-/** Every invented first word, in a random order, each used once. */
+/**
+ * Every invented first word, each used once: the words of NAME_ENDS in a
+ * random order, then those of LATER_NAME_ENDS in a random order.
+ */
 function shuffledPrefixes(rand: () => number): string[] {
-  const words: string[] = [];
-  for (const start of NAME_STARTS)
-    for (const end of NAME_ENDS) {
-      // Skip a doubled letter at the join ("Marrowwood").
-      if (start[start.length - 1] === end[0]) continue;
-      if (!BARRED_WORDS.includes(start + end)) words.push(start + end);
+  const batch = (ends: string[]) => {
+    const words: string[] = [];
+    for (const start of NAME_STARTS)
+      for (const end of ends) {
+        // Skip a doubled letter at the join ("Marrowwood").
+        if (start[start.length - 1] === end[0]) continue;
+        if (!BARRED_WORDS.includes(start + end)) words.push(start + end);
+      }
+    for (let i = words.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [words[i], words[j]] = [words[j], words[i]];
     }
-  for (let i = words.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [words[i], words[j]] = [words[j], words[i]];
-  }
-  return words;
+    return words;
+  };
+  const first = batch(NAME_ENDS);
+  return [...first, ...batch(LATER_NAME_ENDS)];
 }
 
 type Mix = [rating: Rating, loans: number][];
@@ -159,9 +180,11 @@ const SPREAD_STEP = 0.0005;
 
 /**
  * Every loan a game can offer: 90 at launch (ids L000 to L089, 12 to 28
- * quarters to maturity) and 8 more in each of quarters 1 to 16 (20 to 28
- * quarters to maturity). A loan pays the normal market spread for its rating
- * plus between -0.25% and +0.75%. Illustrative.
+ * quarters to maturity) and 8 more in each of quarters 1 to 47 (20 to 28
+ * quarters to maturity). Loans issued after quarter 16 are offered only to
+ * a deal that has been reset, whose reinvestment can run to quarter 47. A
+ * loan pays the normal market spread for its rating plus between -0.25%
+ * and +0.75%. Illustrative.
  */
 export function universe(seed: number): Loan[] {
   const rand = mulberry32(hashSeed(seed, 'universe'));
@@ -197,7 +220,9 @@ export function universe(seed: number): Loan[] {
       }
   };
   issue(0, LAUNCH_MIX, 12, 28);
-  for (let q = 1; q <= REINVEST_QUARTERS; q++) issue(q, QUARTERLY_MIX, 20, 28);
+  // The last quarter a reset deal can reinvest in.
+  const lastIssue = LONGEST - REINVEST_QUARTERS;
+  for (let q = 1; q <= lastIssue; q++) issue(q, QUARTERLY_MIX, 20, 28);
   return loans;
 }
 

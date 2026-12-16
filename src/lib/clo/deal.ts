@@ -23,6 +23,15 @@ export const INDUSTRY_LIMIT = 0.15;
 export const INDUSTRY_LOTS = Math.floor((INDUSTRY_LIMIT * POOL) / LOT);
 /** CCC loans above this share of POOL count at market price in the tests. */
 export const CCC_LIMIT = 0.075;
+/**
+ * The non-call period: the quarters after launch, and after a reset, in
+ * which the equity can neither call, refinance nor reset the deal.
+ */
+export const NON_CALL = 8;
+/** What refinancing costs, as a share of the notes refinanced. Illustrative. */
+export const REFI_COST = 0.0025;
+/** What a reset costs, as a share of all the notes. Illustrative. */
+export const RESET_COST = 0.005;
 
 export interface NoteClass {
   name: 'AAA' | 'AA' | 'A' | 'BBB' | 'BB';
@@ -67,6 +76,17 @@ export const FEES = {
  * `hurdle` a year.
  */
 export const INCENTIVE = { share: 0.2, hurdle: 0.12 };
+
+/** Each class's spread at launch, in NOTES order. */
+export const LAUNCH_SPREADS: readonly number[] = NOTES.map((n) => n.spread);
+
+/**
+ * Each class's spread in a note market `multiple` times as wide as at
+ * launch, to whole basis points.
+ */
+export function marketSpreads(multiple: number): number[] {
+  return LAUNCH_SPREADS.map((s) => Math.round(s * multiple * 10000) / 10000);
+}
 
 /** What backs the notes in one quarter. */
 export interface Collateral {
@@ -119,6 +139,8 @@ export interface QuarterPayments {
   /** Interest collected from the loans. */
   interest: number;
   seniorFee: number;
+  /** Costs of refinancing or a reset, paid right after the senior fee. */
+  expenses: number;
   /** Interest paid to each class. */
   noteInterest: number[];
   /** Interest each class was owed and not paid, added to its balance. */
@@ -153,8 +175,10 @@ export const ROUNDING = 1e-9;
 
 /**
  * Pay out one quarter's interest in the deal's order: the senior fee, then
- * each class of notes from AAA down, then the subordinated fee, then the
- * equity, with the incentive fee taken from the equity's part.
+ * any `expenses` owed, then each class of notes from AAA down, then the
+ * subordinated fee, then the equity, with the incentive fee taken from the
+ * equity's part. Each class pays SOFR plus its entry in `spreads` (the
+ * launch spreads unless the notes were refinanced).
  *
  * Each fee is its yearly rate on `feeBase`, a quarter at a time. A class
  * that cannot be paid all its interest is owed the shortfall as extra
@@ -175,6 +199,8 @@ export function payInterest(a: {
   seniorFee: number;
   subFee: number;
   hurdle: number;
+  spreads?: readonly number[];
+  expenses?: number;
 }): {
   payments: QuarterPayments;
   balances: number[];
@@ -191,12 +217,14 @@ export function payInterest(a: {
   };
 
   const seniorFee = pay((a.feeBase * a.seniorFee) / 4);
+  const expenses = pay(a.expenses ?? 0);
+  const spreads = a.spreads ?? LAUNCH_SPREADS;
   const noteInterest: number[] = [];
   const deferred: number[] = [];
   const tests: TestResult[] = [];
   let diverted = 0;
   NOTES.forEach((note, i) => {
-    const due = (balances[i] * (SOFR + note.spread)) / 4;
+    const due = (balances[i] * (SOFR + spreads[i])) / 4;
     const paid = pay(due);
     noteInterest.push(paid);
     deferred.push(due - paid);
@@ -221,6 +249,7 @@ export function payInterest(a: {
     payments: {
       interest: a.interest,
       seniorFee,
+      expenses,
       noteInterest,
       deferred,
       diverted,

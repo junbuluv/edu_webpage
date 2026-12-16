@@ -2,7 +2,15 @@
 import BaseLayout from '@layouts/BaseLayout.astro';
 import LabTabs from '@components/lab/LabTabs.astro';
 import InvestorGame from '@components/lab/clo/InvestorGame';
-import { EQUITY, INCENTIVE, POOL, SOFR } from '@lib/clo/deal';
+import {
+  EQUITY,
+  INCENTIVE,
+  NON_CALL,
+  POOL,
+  REFI_COST,
+  RESET_COST,
+  SOFR,
+} from '@lib/clo/deal';
 import { INDUSTRIES, RECOVERY } from '@lib/clo/economy';
 import { LAUNCH_HURDLE } from '@lib/clo/simulate';
 
@@ -12,7 +20,7 @@ const millions = (amount: number) => `$${amount} million`;
 
 <BaseLayout
   title="Play the equity investor"
-  description="A game on investing in CLO equity: compare five ready-made CLOs, buy the equity of one at launch and hold it through a random economy for eight years."
+  description="A game on investing in CLO equity: compare five ready-made CLOs, buy the equity of one at launch, and decide when to call, refinance or reset it through a random economy."
 >
   <div class="mx-auto max-w-5xl px-4 py-12">
     <LabTabs current="clo" />
@@ -30,11 +38,13 @@ const millions = (amount: number) => `$${amount} million`;
       loans and pays for them with notes rated AAA down to BB, plus {
         millions(EQUITY)
       } of equity. Five managers each launch one. You buy the equity of one at launch
-      and hold it for the deal's eight years. The equity is paid last, after the manager's
-      senior and subordinated fees and the notes' interest, and it takes the first
-      loss. Once the equity has earned {pct(INCENTIVE.hurdle)} a year since launch,
-      the manager also takes an incentive fee of {pct(INCENTIVE.share)} of the cash
-      that would otherwise go to the equity.
+      and hold it for the deal's eight years, unless you end or extend it. The equity
+      is paid last, after the manager's senior and subordinated fees and the notes'
+      interest, and it takes the first loss. Once the equity has earned {
+        pct(INCENTIVE.hurdle)
+      } a year since launch, the manager also takes an incentive fee of {
+        pct(INCENTIVE.share)
+      } of the cash that would otherwise go to the equity.
     </p>
     <ul
       class="mt-3 max-w-measure list-disc space-y-1 pl-5 text-sm text-ink-muted"
@@ -60,6 +70,15 @@ const millions = (amount: number) => `$${amount} million`;
         One economy hits all five CLOs, and at the end you see how each did.
       </li>
       <li>
+        As the equity you make three decisions, each at the end of a quarter and
+        none in the non-call period, the first {NON_CALL} quarters after launch or
+        after a reset. A <strong>call</strong> sells every loan, repays the notes
+        and ends the deal. A <strong>refinancing</strong> replaces notes at a lower
+        spread when the market for CLO notes is tighter than when the deal launched.
+        A <strong>reset</strong> reprices every class at today's market and gives
+        the deal a new four years of reinvestment and a new eight-year life.
+      </li>
+      <li>
         Every manager and company in the game is fictional. Your game is saved
         in this browser only.
       </li>
@@ -81,16 +100,23 @@ const millions = (amount: number) => `$${amount} million`;
         odds that a rating changes or a loan repays early, how often recessions come,
         recoveries on defaulted loans ({pct(RECOVERY.normal)} in normal times, {
           pct(RECOVERY.recession)
-        } in a recession), the test minimums and the fees. The note sizes and spreads,
-        the order of payments and the tests follow the <a
+        } in a recession), the test minimums, the fees and the market for CLO notes,
+        which in normal times is usually 5% to 20% tighter than at launch and in a
+        recession 30% to 50% wider. A refinancing costs {
+          `${(REFI_COST * 100).toFixed(2)}%`
+        } of the notes refinanced and a reset {
+          `${(RESET_COST * 100).toFixed(1)}%`
+        } of all the notes, each paid from the next quarter's interest. The note sizes
+        and launch spreads, the order of payments and the tests follow the <a
           href="/lessons/fin-3610/clos-and-leveraged-loans"
           class="text-accent underline hover:text-accent-strong">CLO lesson</a
         >. SOFR is held at {pct(SOFR)} for the whole deal.
       </p>
       <p class="mt-2 max-w-measure text-sm text-ink-muted">
         The five managers follow simple fixed rules, the ones their cards
-        describe. For a deal's first four years, the cash from loans that repay
-        or are sold buys new loans.
+        describe, and never call, refinance or reset their deals. For a deal's
+        first four years, and for four years after a reset, the cash from loans
+        that repay or are sold buys new loans.
       </p>
     </section>
   </div>

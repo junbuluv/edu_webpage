@@ -7,6 +7,7 @@ import {
   EQUITY,
   FEES,
   INCENTIVE,
+  LAUNCH_SPREADS,
   LOT,
   MANAGER_STAKE,
   NOTES,
@@ -14,6 +15,7 @@ import {
   SOFR,
   growHurdle,
   irr,
+  marketSpreads,
   ocNumerator,
   payInterest,
   payPrincipal,
@@ -48,6 +50,7 @@ const lesson = (over: { interest?: number; numerator?: number } = {}) =>
 /** Every dollar of interest paid out, by where it went. */
 const paidOut = (p: QuarterPayments) =>
   p.seniorFee +
+  p.expenses +
   sum(p.noteInterest) +
   p.diverted +
   p.subFee +
@@ -577,4 +580,69 @@ test('irr is never blank: an equity paid nothing has lost everything', () => {
   // A windfall is capped by the search range, still a number.
   const windfall = irr([-45, 4500]);
   assert.ok(Number.isFinite(windfall) && windfall > 1);
+});
+
+test('the market spreads are the launch spreads scaled, to whole basis points', () => {
+  assert.deepEqual(
+    LAUNCH_SPREADS,
+    NOTES.map((n) => n.spread),
+  );
+  assert.deepEqual(marketSpreads(1), [...LAUNCH_SPREADS]);
+  assert.deepEqual(marketSpreads(0.5), [0.0065, 0.009, 0.0115, 0.0165, 0.0325]);
+  for (const m of [0.73, 0.87, 1.41])
+    for (const s of marketSpreads(m))
+      assert.ok(near(s * 10000, Math.round(s * 10000)), `${m}: ${s}`);
+});
+
+test('costs are paid right after the senior fee, from what the equity would get', () => {
+  const plain = lesson();
+  const costly = payInterest({
+    interest: LESSON_INTEREST,
+    feeBase: 500,
+    balances: START,
+    numerator: 500,
+    seniorFee: 0.0015,
+    subFee: 0.0035,
+    hurdle: 45,
+    expenses: 1.2,
+  });
+  assert.equal(plain.payments.expenses, 0);
+  assert.ok(near(costly.payments.expenses, 1.2));
+  assert.ok(near(costly.payments.seniorFee, plain.payments.seniorFee));
+  assert.deepEqual(costly.payments.noteInterest, plain.payments.noteInterest);
+  assert.ok(near(costly.payments.toEquity, plain.payments.toEquity - 1.2));
+  assert.ok(near(paidOut(costly.payments), LESSON_INTEREST));
+
+  // Costs larger than the interest take all of it, ahead of the notes.
+  const broke = payInterest({
+    interest: 2,
+    feeBase: 500,
+    balances: START,
+    numerator: 500,
+    seniorFee: 0.0015,
+    subFee: 0.0035,
+    hurdle: 45,
+    expenses: 5,
+  });
+  assert.ok(near(broke.payments.expenses, 2 - broke.payments.seniorFee));
+  assert.equal(sum(broke.payments.noteInterest), 0);
+});
+
+test('each class pays SOFR plus the spread it is given', () => {
+  const spreads = marketSpreads(0.8);
+  const { payments } = payInterest({
+    interest: LESSON_INTEREST,
+    feeBase: 500,
+    balances: START,
+    numerator: 500,
+    seniorFee: 0.0015,
+    subFee: 0.0035,
+    hurdle: 45,
+    spreads,
+  });
+  START.forEach((b, i) =>
+    assert.ok(near(payments.noteInterest[i], (b * (SOFR + spreads[i])) / 4)),
+  );
+  // Cheaper notes leave more for the equity.
+  assert.ok(payments.toEquity > lesson().payments.toEquity);
 });

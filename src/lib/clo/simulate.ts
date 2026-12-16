@@ -7,6 +7,10 @@
 import {
   EQUITY,
   INDUSTRY_LIMIT,
+  LAUNCH_SPREADS,
+  NON_CALL,
+  REFI_COST,
+  RESET_COST,
   INDUSTRY_LOTS,
   LOT,
   MANAGER_STAKE,
@@ -17,18 +21,22 @@ import {
   SOFR,
   growHurdle,
   irr,
+  marketSpreads,
   ocNumerator,
   payInterest,
   payPrincipal,
+  splitToEquity,
 } from './deal.ts';
 import type { QuarterPayments, TestResult } from './deal.ts';
 import {
   INDUSTRIES,
+  LONGEST,
   QUARTERS,
   RECOVERY,
   REINVEST_QUARTERS,
   drawEconomy,
   normalDefault,
+  noteMarket,
 } from './economy.ts';
 import type { EconomyPath, EconomyState, Rating, Status } from './economy.ts';
 import { fateOf, priceOf, universe } from './loans.ts';
@@ -65,6 +73,18 @@ export interface Holding {
  */
 export type ManagerRule = (run: DealRun) => Trade[];
 
+/**
+ * A decision of the equity, made at the end of `quarter`, once that
+ * quarter's cash has moved. A call sells every loan, repays the notes and
+ * ends the deal. A refinancing reprices the classes the market would now
+ * lend to for less. A reset reprices every class at today's market and
+ * starts a new reinvestment period and a new life for the deal.
+ */
+export interface EquityAction {
+  quarter: number;
+  kind: 'call' | 'refinance' | 'reset';
+}
+
 export interface DealInput {
   seed: number;
   /** The starting pool, bought at launch. */
@@ -75,6 +95,8 @@ export interface DealInput {
   /** The player's trades. Not used when `rule` is given. */
   trades: Trade[];
   rule?: ManagerRule;
+  /** The equity's decisions, at most one a quarter. */
+  actions?: EquityAction[];
 }
 
 /**
@@ -112,6 +134,53 @@ export interface QuarterRecord {
   cash: number;
   /** The loans the deal bought by itself with the quarter's idle cash. */
   autoBought: string[];
+  /** What each class paid over SOFR this quarter. */
+  spreads: number[];
+  /**
+   * What the market would ask of each class this quarter: the spreads a
+   * refinancing or a reset would pay.
+   */
+  market: number[];
+  /** The equity's decision carried out at the end of the quarter, if any. */
+  action: EquityAction['kind'] | null;
+}
+
+/** What the equity could decide at the end of a quarter, and what it would bring. */
+export interface EquityOptions {
+  call: {
+    /** Why the deal cannot be called now, as a sentence; null when it can. */
+    refusal: string | null;
+    /** What the loans would sell for, plus the cash. */
+    proceeds: number;
+    /** What the notes are owed. */
+    owed: number;
+    /** What the equity would receive, after the incentive fee. */
+    toEquity: number;
+    incentiveFee: number;
+  };
+  refinance: {
+    refusal: string | null;
+    /** The classes that would be repriced, as indexes into NOTES. */
+    classes: number[];
+    /** Each class's spread after the refinancing. */
+    spreads: number[];
+    /** Interest a year the notes would save at today's balances. */
+    saving: number;
+    /** What it costs, paid from next quarter's interest. */
+    cost: number;
+  };
+  reset: {
+    refusal: string | null;
+    /** Each class's spread after the reset: today's market. */
+    spreads: number[];
+    /** Interest a year saved at today's balances; negative when it costs. */
+    saving: number;
+    cost: number;
+    /** The new last quarter of reinvestment. */
+    reinvestEnd: number;
+    /** The quarter the deal would then end. */
+    end: number;
+  };
 }
 
 export interface DealResult {
@@ -144,9 +213,34 @@ export interface DealRun {
   /** Every loan that can be bought this quarter, at this quarter's price. */
   menu: Holding[];
   cash: number;
-  /** True once the deal has ended, after quarter 32. */
+  /** What each class pays over SOFR from the next quarter on. */
+  spreads: number[];
+  /** The last quarter of reinvestment: 16, or 16 quarters after a reset. */
+  reinvestEnd: number;
+  /**
+   * The quarter the deal ends: 32, 32 quarters after a reset, or the
+   * quarter it was called.
+   */
+  end: number;
+  /** True once the deal has ended. */
   done: boolean;
   result: DealResult | null;
+  /**
+   * What the equity could decide at the end of `quarter`. Null once the
+   * deal has ended, and in the views a manager's rule is shown.
+   */
+  options: EquityOptions | null;
+}
+
+/**
+ * The quarter a deal ends when every one of `actions` was carried out: the
+ * quarter of a call, 32 quarters after a reset, or else 32.
+ */
+export function endOf(actions: readonly EquityAction[]): number {
+  const call = actions.find((a) => a.kind === 'call');
+  if (call) return call.quarter;
+  const reset = actions.find((a) => a.kind === 'reset');
+  return reset ? reset.quarter + QUARTERS : QUARTERS;
 }
 
 /** Equity buyers must expect at least this return a year for a launch. */
@@ -184,20 +278,25 @@ export const roundedDown = (x: number, digits: number) => {
   return (Math.floor(Math.max(0, x) * scale + 1e-6) / scale).toFixed(digits);
 };
 
-/** Everything a seed decides: the economy, the loans and their fates. */
+/**
+ * Everything a seed decides: the economy, the loans and their fates, and
+ * the market for CLO notes, each as far as the longest deal runs.
+ */
 interface World {
   economy: EconomyPath;
   loans: Loan[];
   fates: Map<string, LoanFate>;
+  /** The note market as a multiple of the launch spreads, by quarter. */
+  market: number[];
 }
 
 function worldOf(seed: number): World {
-  const economy = drawEconomy(seed);
+  const economy = drawEconomy(seed, LONGEST);
   const loans = universe(seed);
   const fates = new Map(
     loans.map((loan) => [loan.id, fateOf(seed, loan, economy)]),
   );
-  return { economy, loans, fates };
+  return { economy, loans, fates, market: noteMarket(seed, economy.states) };
 }
 
 /** A loan as it stands in quarter `q`. */
@@ -334,8 +433,8 @@ export function poolError(seed: number, loanIds: string[]): string | null {
  * allowed. `run` is the deal in the quarter of the trade.
  */
 export function tradeError(run: DealRun, trade: Trade): string | null {
-  if (run.quarter > REINVEST_QUARTERS || trade.quarter > REINVEST_QUARTERS)
-    return `Trading stops after quarter ${REINVEST_QUARTERS}, when the reinvestment period ends.`;
+  if (run.quarter > run.reinvestEnd || trade.quarter > run.reinvestEnd)
+    return `Trading stops after quarter ${run.reinvestEnd}, when the reinvestment period ends.`;
   const held = run.holdings.some((h) => h.loan.id === trade.loanId);
   if (trade.side === 'sell') return held ? null : 'You do not hold that loan.';
   if (held) return 'You already hold that loan.';
@@ -413,8 +512,8 @@ function resultOf(quarters: QuarterRecord[]): DealResult {
 }
 
 /**
- * Run a deal from its launch to quarter `upTo` (0 to 32; anything else is
- * brought into that range).
+ * Run a deal from its launch to quarter `upTo` (0 to LONGEST; anything else
+ * is brought into that range). The run stops in the quarter the deal ends.
  *
  * Quarter 0 buys the starting pool at menu prices, and the money left over
  * is cash. Then each quarter, in this order:
@@ -424,17 +523,22 @@ function resultOf(quarters: QuarterRecord[]): DealResult {
  *    repays at par, early or at maturity. Cash arrives from loans that
  *    defaulted two quarters back.
  * 3. Interest from every loan that has not defaulted is paid out in the
- *    deal's order. The fees are charged on the par that paid interest.
- * 4. In quarters 1 to 16 the manager trades: the rule's trades if there is
- *    a rule, otherwise the listed trades for the quarter. A trade the rules
- *    refuse is skipped. Then the deal spends the idle cash the way
- *    `fillTypical` would, never buying back a loan sold that quarter.
- * 5. From quarter 17 all cash repays the notes from AAA down, then goes to
- *    the equity. In quarter 32 every loan left is sold at its price first.
+ *    deal's order, with any cost of a refinancing or a reset still owed.
+ *    The fees are charged on the par that paid interest.
+ * 4. During reinvestment (quarters 1 to 16, or the 16 quarters after a
+ *    reset) the manager trades: the rule's trades if there is a rule,
+ *    otherwise the listed trades for the quarter. A trade the rules refuse
+ *    is skipped. Then the deal spends the idle cash the way `fillTypical`
+ *    would, never buying back a loan sold that quarter.
+ * 5. After reinvestment all cash repays the notes from AAA down, then goes
+ *    to the equity. In the deal's last quarter (32, or 32 quarters after a
+ *    reset) every loan left is sold at its price first.
+ * 6. The equity's decision for the quarter in `input.actions`, if any, is
+ *    carried out when `options` allows it, and skipped when it does not.
  */
 export function runDeal(input: DealInput, upTo: number): DealRun {
   const wanted = Math.floor(upTo);
-  const last = wanted >= 0 ? Math.min(wanted, QUARTERS) : 0;
+  const target = wanted >= 0 ? Math.min(wanted, LONGEST) : 0;
   const world = worldOf(input.seed);
   const { states } = world.economy;
   /** The loans the deal holds, in the order it bought them. */
@@ -442,8 +546,18 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
   let cash = POOL;
   let balances = NOTES.map((note) => note.size);
   let hurdle = EQUITY;
+  /** What each class pays over SOFR, in NOTES order. */
+  let spreads = [...LAUNCH_SPREADS];
+  /** Costs of a refinancing or a reset not yet paid. */
+  let expenses = 0;
+  let reinvestEnd = REINVEST_QUARTERS;
+  let end = QUARTERS;
+  /** The last quarter of the non-call period. */
+  let nonCallEnd = NON_CALL;
+  let wasReset = false;
   const quarters: QuarterRecord[] = [];
 
+  const marketIn = (q: number) => marketSpreads(world.market[q]);
   const holdingsIn = (q: number) =>
     [...held.values()].map((loan) => holdingOf(world, loan, q));
   /** The deal as the manager sees it in quarter `q`. */
@@ -456,8 +570,12 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
       .filter((loan) => !held.has(loan.id) && offered(world, loan, q))
       .map((loan) => holdingOf(world, loan, q)),
     cash,
+    spreads,
+    reinvestEnd,
+    end,
     done: false,
     result: null,
+    options: null,
   });
   const buy = (lot: Holding) => {
     cash = Math.max(0, cash - worth(lot));
@@ -476,6 +594,79 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
   /** Par of the loans held in quarter `q` that have not defaulted. */
   const poolPar = (q: number) => sum(holdingsIn(q).filter(live).map(parOf));
 
+  /**
+   * What the equity could decide at the end of quarter `q`, once the
+   * quarter's cash has moved, with `tests` as measured that quarter.
+   */
+  const optionsAt = (
+    q: number,
+    tests: TestResult[],
+    decided = false,
+  ): EquityOptions => {
+    const market = marketIn(q);
+    const owed = sum(balances);
+    const proceeds = cash + sum(holdingsIn(q).map(worth));
+    const left = splitToEquity(Math.max(0, proceeds - owed), hurdle);
+    const cheaper = NOTES.map((_, i) => i).filter(
+      (i) => balances[i] > ROUNDING && market[i] < spreads[i] - ROUNDING,
+    );
+    const refinanced = spreads.map((s, i) =>
+      cheaper.includes(i) ? market[i] : s,
+    );
+    /** Interest a year the notes would save at `next` spreads. */
+    const saving = (next: number[]) =>
+      sum(balances.map((b, i) => b * (spreads[i] - next[i])));
+    const blocked =
+      q >= end
+        ? 'The deal ends this quarter.'
+        : decided
+          ? "This quarter's decision is made: the next can come next quarter."
+          : q <= nonCallEnd
+            ? `Not before quarter ${nonCallEnd + 1}: the ${NON_CALL} quarters after ${wasReset ? 'the reset' : 'launch'} are the non-call period.`
+            : null;
+    const failed = tests.some((t) => !t.pass);
+    return {
+      call: {
+        refusal:
+          blocked ??
+          (proceeds < owed - ROUNDING
+            ? `The loans and the cash would bring in $${roundedDown(proceeds, 1)} million, less than the $${roundedUp(owed, 1)} million the notes are owed: a call must repay them in full.`
+            : null),
+        proceeds,
+        owed,
+        toEquity: left.toEquity,
+        incentiveFee: left.incentiveFee,
+      },
+      refinance: {
+        refusal:
+          blocked ??
+          (failed
+            ? 'A coverage test failed this quarter: notes are refinanced only while every test passes.'
+            : cheaper.length === 0
+              ? "No class of notes would pay a lower spread at today's market."
+              : null),
+        classes: cheaper,
+        spreads: refinanced,
+        saving: saving(refinanced),
+        cost: REFI_COST * sum(cheaper.map((i) => balances[i])),
+      },
+      reset: {
+        refusal:
+          blocked ??
+          (wasReset
+            ? 'The deal has already been reset once.'
+            : failed
+              ? 'A coverage test failed this quarter: a deal is reset only while every test passes.'
+              : null),
+        spreads: market,
+        saving: saving(market),
+        cost: RESET_COST * owed,
+        reinvestEnd: q + REINVEST_QUARTERS,
+        end: q + QUARTERS,
+      },
+    };
+  };
+
   for (const loanId of input.loanIds) trade(0, 'buy', loanId);
   quarters.push({
     quarter: 0,
@@ -484,6 +675,7 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
     payments: {
       interest: 0,
       seniorFee: 0,
+      expenses: 0,
       noteInterest: NOTES.map(() => 0),
       deferred: NOTES.map(() => 0),
       diverted: 0,
@@ -497,11 +689,16 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
     poolPar: poolPar(0),
     cash,
     autoBought: [],
+    spreads,
+    market: marketIn(0),
+    action: null,
   });
 
   /** The last quarter while it is open for trades; see DealRun. */
   let open: DealRun | null = null;
-  for (let q = 1; q <= last; q++) {
+  /** The tests of the last quarter run. */
+  let lastTests: TestResult[] = [];
+  for (let q = 1; q <= Math.min(target, end); q++) {
     hurdle = growHurdle(hurdle);
 
     // What happened to each loan, and the cash that came in.
@@ -527,14 +724,21 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
       seniorFee: input.seniorFee,
       subFee: input.subFee,
       hurdle,
+      spreads,
+      expenses,
     });
     balances = paid.balances;
     hurdle = paid.hurdle;
+    expenses -= paid.payments.expenses;
+    lastTests = paid.tests;
+    /** The spreads the notes were paid this quarter. */
+    const paidSpreads = spreads;
 
     /** The quarter's record as the deal now stands. */
     const record = (
       principal: QuarterRecord['principal'],
       autoBought: string[],
+      action: QuarterRecord['action'],
     ): QuarterRecord => ({
       quarter: q,
       state: states[q],
@@ -546,18 +750,21 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
       poolPar: poolPar(q),
       cash,
       autoBought,
+      spreads: paidSpreads,
+      market: marketIn(q),
+      action,
     });
     let principal = { toNotes: 0, toEquity: 0, incentiveFee: 0 };
     const autoBought: string[] = [];
 
-    if (q <= REINVEST_QUARTERS) {
+    if (q <= reinvestEnd) {
       const trades = input.rule
-        ? input.rule(view(q, [...quarters, record(principal, [])]))
+        ? input.rule(view(q, [...quarters, record(principal, [], null)]))
         : input.trades.filter((t) => t.quarter === q);
       const sold = new Set<string>();
       for (const t of trades)
         if (trade(q, t.side, t.loanId) && t.side === 'sell') sold.add(t.loanId);
-      if (q === last) open = view(q, quarters);
+      if (q === target) open = view(q, quarters);
       // The idle cash buys what a typical pool would.
       for (;;) {
         const now = view(q, quarters);
@@ -568,7 +775,7 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
         autoBought.push(pick.loan.id);
       }
     } else {
-      if (q === QUARTERS) {
+      if (q === end) {
         cash += sum(holdingsIn(q).map(worth));
         held.clear();
       }
@@ -583,15 +790,57 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
         incentiveFee: out.incentiveFee,
       };
     }
-    quarters.push(record(principal, autoBought));
+
+    // The equity's decision, made once the quarter's cash has moved.
+    const choice = input.actions?.find((a) => a.quarter === q);
+    const options = choice ? optionsAt(q, paid.tests) : null;
+    let action: QuarterRecord['action'] = null;
+    if (choice && options && options[choice.kind].refusal === null) {
+      action = choice.kind;
+      if (choice.kind === 'call') {
+        // Every loan is sold and the notes are repaid in full.
+        cash += sum(holdingsIn(q).map(worth));
+        held.clear();
+        const owed = sum(balances);
+        const out = payPrincipal(cash, balances, hurdle);
+        balances = out.balances;
+        hurdle = out.hurdle;
+        cash = 0;
+        principal = {
+          toNotes: principal.toNotes + owed - sum(balances),
+          toEquity: principal.toEquity + out.toEquity,
+          incentiveFee: principal.incentiveFee + out.incentiveFee,
+        };
+        end = q;
+        open = null;
+      } else if (choice.kind === 'refinance') {
+        expenses += options.refinance.cost;
+        spreads = options.refinance.spreads;
+      } else {
+        expenses += options.reset.cost;
+        spreads = options.reset.spreads;
+        reinvestEnd = options.reset.reinvestEnd;
+        end = options.reset.end;
+        nonCallEnd = q + NON_CALL;
+        wasReset = true;
+      }
+    }
+    quarters.push(record(principal, autoBought, action));
   }
 
-  const done = last === QUARTERS;
+  const last = quarters.length - 1;
+  const done = last === end;
   return {
     ...(open ?? view(last, quarters)),
     quarters,
+    spreads,
+    reinvestEnd,
+    end,
     done,
     result: done ? resultOf(quarters) : null,
+    options: done
+      ? null
+      : optionsAt(last, lastTests, quarters[last].action !== null),
   };
 }
 

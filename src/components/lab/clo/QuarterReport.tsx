@@ -95,6 +95,14 @@ export default function QuarterReport({ record }: { record: QuarterRecord }) {
               <AmountRows
                 rows={[
                   ['Senior fee, to the manager', payments.seniorFee],
+                  ...(payments.expenses > 0
+                    ? [
+                        [
+                          'Cost of the refinancing or reset',
+                          payments.expenses,
+                        ] as [string, number],
+                      ]
+                    : []),
                   ...NOTES.map((note, i): [string, number] => [
                     `${note.name} interest`,
                     payments.noteInterest[i],

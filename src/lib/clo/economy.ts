@@ -16,6 +16,11 @@ export type EconomyState = 'normal' | 'recession';
 export const QUARTERS = 32;
 /** The manager may trade in quarters 1 to 16. */
 export const REINVEST_QUARTERS = 16;
+/**
+ * The longest a deal can run: a reset in quarter 31, the last before the
+ * deal would end, gives it 32 more quarters.
+ */
+export const LONGEST = 2 * QUARTERS - 1;
 
 export const INDUSTRIES: readonly string[] = [
   'Software',
@@ -118,6 +123,40 @@ export function drawEconomy(seed: number, quarters = QUARTERS): EconomyPath {
     }
   }
   return { states, hit };
+}
+
+/**
+ * Where the market for CLO notes heads in each state, as a multiple of the
+ * spreads the notes pay at launch, and how much of last quarter's level it
+ * keeps each quarter. Illustrative.
+ */
+const NOTE_MARKET: Record<EconomyState, { level: number; keep: number }> = {
+  normal: { level: 0.85, keep: 0.75 },
+  recession: { level: 1.5, keep: 0.5 },
+};
+/** The typical size of a quarter's random step in the note market. */
+const NOTE_STEP = 0.05;
+
+/**
+ * How wide the market for CLO notes is in each quarter of `states`, as a
+ * multiple of the spreads the notes pay at launch: 1 at launch. Each
+ * quarter it moves part of the way toward the level for that quarter's
+ * state (tighter in normal times, much wider in a recession), plus a small
+ * random step. Drawn from its own stream, so it never changes the economy
+ * or the loans.
+ */
+export function noteMarket(seed: number, states: EconomyState[]): number[] {
+  const rand = mulberry32(hashSeed(seed, 'notes'));
+  const path = [1];
+  let log = 0;
+  for (let q = 1; q < states.length; q++) {
+    const { level, keep } = NOTE_MARKET[states[q]];
+    // A uniform step with standard deviation NOTE_STEP.
+    const step = (rand() * 2 - 1) * NOTE_STEP * Math.sqrt(3);
+    log = keep * log + (1 - keep) * Math.log(level) + step;
+    path.push(Math.exp(log));
+  }
+  return path;
 }
 
 interface Odds {

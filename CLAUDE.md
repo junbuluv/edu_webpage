@@ -96,7 +96,14 @@ Path aliases in `tsconfig.json`: `@components/*`, `@layouts/*`, `@lib/*`, `@cont
   saved in localStorage (`edu_web:lab_clo_manager`,
   `edu_web:lab_clo_investor`) with no sign-in and no database. Default odds
   are derived from Moody's long-run averages; every other number is
-  illustrative
+  illustrative. In the investor game the student, as the equity, may call,
+  refinance or reset the deal after an 8-quarter non-call period (actions
+  in `runDeal`'s input, `options` on its result; design in
+  `docs/superpowers/specs/2026-12-16-clo-equity-actions-design.md`). A reset
+  runs a deal up to 63 quarters, so the economy, a seeded market for note
+  spreads and the loan supply are drawn that far; the first 32 quarters of
+  every game, and every name of a loan issued by quarter 16, are unchanged
+  by that, so older saves replay the same
 - Content schemas (frontmatter + quiz shape): `src/content/config.ts`
 - Visualizations: `src/components/viz/`
 - Quiz engine: `src/components/quiz/Quiz.tsx`. Grading is server-side:
@@ -828,7 +835,7 @@ TYPE` standalone first; on the re-paste it becomes a no-op (since
    `bonds/callable.ts` / `factors/ols.ts` / `clo/{waterfall,economy,loans,deal,simulate,managers,save}.ts` / `lbo/model.ts` /
    `lab/{portfolio,metrics,factors,replay,storage,closes,update,kenfrench,zip,universe,contest,review,replay-contest}.ts`,
    separate from the `@lib`-importing service-role modules. Keep that split
-   when adding testable logic. 541 tests as of 2026-12-16.
+   when adding testable logic. 555 tests as of 2026-12-16.
 4. `npm run build` — must compile cleanly. Build env needs at minimum:
    ```bash
    PUBLIC_SUPABASE_URL=https://placeholder.supabase.co \
