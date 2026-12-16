@@ -30,6 +30,7 @@ import {
   fillTypical,
   poolError,
   projectEquityReturn,
+  roundedDown,
   runDeal,
   tradeError,
   type DealInput,
@@ -541,9 +542,10 @@ function Build({
           The equity is {money(EQUITY, 0)}: you keep {money(MANAGER_STAKE, 0)}{' '}
           and outside buyers take the other {money(EQUITY - MANAGER_STAKE, 0)}.
           They buy only if a base case gives the equity at least{' '}
-          {percent(LAUNCH_HURDLE, 0)} a year. In the base case every loan
-          defaults at its rating's long-run average rate, with no recession and
-          no trading.
+          {percent(LAUNCH_HURDLE, 0)} a year. The base case assumes normal times
+          last: every loan defaults at its rating's normal-times rate, with no
+          recession, no downgrade and no trading. Recessions do come, so most
+          games pay the equity less.
         </p>
         <Figures
           items={[
@@ -645,7 +647,8 @@ function Run({
   const record = run.quarters[q];
   const last = q >= REINVEST_QUARTERS;
   const pool = describe(run.holdings);
-  const cash = cents(run.cash);
+  // Rounded down, as a refusal shows it, so the two never differ.
+  const cash = `$${roundedDown(run.cash, 2)} million`;
 
   // Rows keep their place for the whole quarter, so a second quick click
   // never lands on another loan. Each table starts from the deal as it stood
@@ -1095,7 +1098,8 @@ export default function ManagerGame() {
   }
 
   function advance(quarters: number, e: MouseEvent) {
-    if (stray(e)) return;
+    // The second click of a double click would move one more quarter.
+    if (stray(e) || e.detail > 1) return;
     setMessage(null);
     change((now) =>
       now.launched && now.quarter < REINVEST_QUARTERS

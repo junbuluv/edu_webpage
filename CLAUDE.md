@@ -88,6 +88,8 @@ Path aliases in `tsconfig.json`: `@components/*`, `@layouts/*`, `@lib/*`, `@cont
   entries by monthly Sharpe after 12 months. `contest-standings.ts` computes
   standings for both kinds for the page, the CSV and the review. Known limit:
   `replay.json` is public, so a student who writes code could find the dates.
+  The Lab's pages share a tab bar (`src/components/lab/LabTabs.astro`):
+  Paper trading (`/lab` and its tools, contests included) and CLO Investing.
   CLO Investing (`/lab/clo`, with the games `/lab/clo/manager` and
   `/lab/clo/investor`) is a two-role game run on a random economy: its
   logic is pure, seeded and unit-tested in `src/lib/clo/`, and each game is

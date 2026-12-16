@@ -24,6 +24,7 @@ import {
   RECOVERY,
   REINVEST_QUARTERS,
   drawEconomy,
+  normalDefault,
 } from './economy.ts';
 import type { EconomyPath, EconomyState, Rating, Status } from './economy.ts';
 import { fateOf, priceOf, universe } from './loans.ts';
@@ -157,20 +158,6 @@ const TYPICAL: Record<Rating, number> = { BB: 10, B: 37, CCC: 3 };
 const RATINGS: readonly Rating[] = ['B', 'BB', 'CCC'];
 /** Quarters between a default and the cash recovered from it. */
 const RECOVERY_LAG = 2;
-/** Moody's long-run default rates over ten years, by rating. */
-const TEN_YEAR_DEFAULT: Record<Rating, number> = {
-  BB: 0.14,
-  B: 0.27,
-  CCC: 0.52,
-};
-/** The default rate a year that compounds to a ten-year rate. */
-const yearly = (tenYear: number) => 1 - (1 - tenYear) ** 0.1;
-/** Each rating's long-run default rate a year, used by the launch test. */
-const YEARLY_DEFAULT: Record<Rating, number> = {
-  BB: yearly(TEN_YEAR_DEFAULT.BB),
-  B: yearly(TEN_YEAR_DEFAULT.B),
-  CCC: yearly(TEN_YEAR_DEFAULT.CCC),
-};
 /** Amounts closer than this are the same amount. */
 const ROUNDING = 1e-9;
 /** A higher number is a worse status. */
@@ -187,12 +174,12 @@ const spreadPerPrice = (h: Holding) => h.loan.spread / h.price;
 // Amounts in a refusal, to `digits` decimals: a cost is rounded up and the
 // cash at hand down, so a lot that costs a little more than the cash never
 // reads as the same amount. A trade refusal uses two decimals, as the
-// trading panel does.
+// trading panel does, and the panel shows the cash rounded down too.
 const roundedUp = (x: number, digits: number) => {
   const scale = 10 ** digits;
   return (Math.ceil(x * scale - 1e-6) / scale).toFixed(digits);
 };
-const roundedDown = (x: number, digits: number) => {
+export const roundedDown = (x: number, digits: number) => {
   const scale = 10 ** digits;
   return (Math.floor(Math.max(0, x) * scale + 1e-6) / scale).toFixed(digits);
 };
@@ -609,10 +596,11 @@ export function runDeal(input: DealInput, upTo: number): DealRun {
 
 /**
  * The return a year that equity buyers expect from a pool and fees: the
- * launch test's base case. There is no recession, no rating change and no
- * trade. Each quarter each loan loses a quarter of its rating's long-run
- * yearly default rate, taken from Moody's ten-year rates, and 65% of the
- * lost par comes back at once. In quarters 1 to 16 that cash buys more of
+ * launch test's base case. Buyers assume normal times last: there is no
+ * recession, no rating change and no trade. Each quarter each loan loses
+ * its rating's chance of default in a normal quarter, and 65% of the lost
+ * par comes back at once. Recessions do come, so most games pay the equity
+ * less than this. In quarters 1 to 16 that cash buys more of
  * the same pool at par, so it earns the pool's average spread. From quarter
  * 17 the pool repays in 16 equal parts, the last of them a sale at par in
  * quarter 32. Fees, tests and the incentive fee work as in the game.
@@ -634,7 +622,7 @@ export function projectEquityReturn(
 
     let interest = 0;
     picked.forEach(({ loan }, i) => {
-      const lost = (pars[i] * YEARLY_DEFAULT[loan.rating]) / 4;
+      const lost = pars[i] * normalDefault(loan.rating);
       pars[i] -= lost;
       cash += lost * RECOVERY.normal;
       interest += (pars[i] * (SOFR + loan.spread)) / 4;

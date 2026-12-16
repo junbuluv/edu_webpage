@@ -491,7 +491,8 @@ function Results({
           A return is the equity's internal rate of return: the yearly rate at
           which the cash it was paid is worth the {money(EQUITY, 0)} it cost. An
           equity that was never paid anything shows {percent(-1, 0)}. The
-          projection is the base case on each card: no recession and no trading.
+          projection is the base case on each card: normal times last, with no
+          recession, no downgrade and no trading, so most games pay less.
         </p>
       </section>
 
@@ -681,7 +682,8 @@ export default function InvestorGame() {
   }
 
   function advance(quarters: number, e: MouseEvent) {
-    if (stray(e)) return;
+    // The second click of a double click would move one more quarter.
+    if (stray(e) || e.detail > 1) return;
     change((now) => {
       if (now.pick === null || now.quarter >= QUARTERS) return null;
       const quarter = Math.min(now.quarter + quarters, QUARTERS);

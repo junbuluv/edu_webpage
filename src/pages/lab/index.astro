@@ -1,8 +1,9 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
+import LabTabs from '@components/lab/LabTabs.astro';
 
-// The Finance Lab: hands-on tools that sit beside the course rather than inside it.
-// Public, no sign-in, nothing saved on the server.
+// The Finance Lab's paper trading tab: hands-on tools that sit beside the
+// course rather than inside it. CLO Investing is the other tab, at /lab/clo.
 const tools = [
   {
     href: '/lab/replay',
@@ -22,12 +23,6 @@ const tools = [
     blurb:
       'Compete with your class: the same start day, the same $100,000 and the same list, ranked by Sharpe ratio. Sign in with your enrolled account to join.',
   },
-  {
-    href: '/lab/clo',
-    title: 'CLO Investing',
-    blurb:
-      'Run a CLO as its manager or buy its equity as an investor, through a random economy with recessions. Built on the CLO lesson.',
-  },
 ];
 
 const lessons = [
@@ -40,9 +35,10 @@ const lessons = [
 
 <BaseLayout
   title="Finance Lab"
-  description="Practice investing with pretend money: trade through stock market history or today's market, or play CLO Investing as a CLO's manager or equity investor."
+  description="Practice investing with pretend money: trade through stock market history or today's market, on your own or in a class contest."
 >
   <div class="mx-auto max-w-4xl px-4 py-12">
+    <LabTabs current="trading" />
     <p class="text-xs font-medium uppercase tracking-wide text-accent">
       Finance Lab
     </p>

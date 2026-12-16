@@ -434,7 +434,8 @@ test('the incentive fee starts when the equity has earned 12% a year', () => {
 /**
  * The launch test's base case, worked a second way: one bucket of par for
  * each rating in place of 50 loans. Good for pools with at most three CCC
- * loans, which the CCC limit never touches.
+ * loans, which the CCC limit never touches. Each quarter a loan defaults
+ * with its rating's chance in a normal quarter, as in economy.ts.
  */
 function baseCase(
   seed: number,
@@ -443,13 +444,13 @@ function baseCase(
   subFee: number,
 ): number {
   const picked = launchMenu(seed).filter((o) => loanIds.includes(o.loan.id));
-  const tenYear = { BB: 0.14, B: 0.27, CCC: 0.52 };
+  const perQuarter = { BB: 0.0015, B: 0.0035, CCC: 0.022 };
   const buckets = (['BB', 'B', 'CCC'] as const).map((rating) => {
     const loans = picked.filter((o) => o.loan.rating === rating);
     return {
       par: loans.length * 10,
       rate: 0.04 + sum(loans.map((o) => o.loan.spread)) / loans.length,
-      defaults: 1 - (1 - tenYear[rating]) ** 0.1,
+      defaults: perQuarter[rating],
     };
   });
   let cash = 500 - sum(picked.map((o) => o.price / 10));
@@ -459,7 +460,7 @@ function baseCase(
   for (let q = 1; q <= 32; q++) {
     hurdle *= 1.12 ** 0.25;
     for (const b of buckets) {
-      const lost = (b.par * b.defaults) / 4;
+      const lost = b.par * b.defaults;
       b.par -= lost;
       cash += 0.65 * lost;
     }
