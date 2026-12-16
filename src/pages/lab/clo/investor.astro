@@ -1,0 +1,95 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+import InvestorGame from '@components/lab/clo/InvestorGame';
+import { EQUITY, INCENTIVE, POOL, SOFR } from '@lib/clo/deal';
+import { INDUSTRIES, RECOVERY } from '@lib/clo/economy';
+import { LAUNCH_HURDLE } from '@lib/clo/simulate';
+
+const pct = (rate: number) => `${Math.round(rate * 100)}%`;
+const millions = (amount: number) => `$${amount} million`;
+---
+
+<BaseLayout
+  title="Play the equity investor"
+  description="A game on investing in CLO equity: compare five ready-made CLOs, buy the equity of one at launch and hold it through a random economy for eight years."
+>
+  <div class="mx-auto max-w-5xl px-4 py-12">
+    <p class="text-xs font-medium uppercase tracking-wide text-accent">
+      <a href="/lab" class="hover:underline">Finance Lab</a> · <a
+        href="/lab/clo"
+        class="hover:underline">CLO Investing</a
+      >
+    </p>
+    <h1 class="mt-1 text-3xl font-semibold tracking-tight">
+      Play the equity investor
+    </h1>
+    <p class="mt-3 max-w-measure text-ink-muted">
+      You invest in the equity of a CLO: a company that owns {millions(POOL)} of leveraged
+      loans and pays for them with notes rated AAA down to BB, plus {
+        millions(EQUITY)
+      } of equity. Five managers each launch one. You buy the equity of one at launch
+      and hold it for the deal's eight years. The equity is paid last, after the manager's
+      senior and subordinated fees and the notes' interest, and it takes the first
+      loss. Once the equity has earned {pct(INCENTIVE.hurdle)} a year since launch,
+      the manager also takes an incentive fee of {pct(INCENTIVE.share)} of the cash
+      that would otherwise go to the equity.
+    </p>
+    <ul
+      class="mt-3 max-w-measure list-disc space-y-1 pl-5 text-sm text-ink-muted"
+    >
+      <li>
+        Each card shows how the manager runs the deal, its senior and
+        subordinated fees (each a percent of the loan pool a year), the share of
+        its loans in each rating, the average spread its loans pay over SOFR,
+        and how many of the {INDUSTRIES.length} industries it lends to.
+      </li>
+      <li>
+        The projected return is what the equity would earn a year in a base
+        case: every loan defaults at its rating's long-run average rate, with no
+        recession and no trading. Every CLO here projects at least {
+          pct(LAUNCH_HURDLE)
+        }, the least its equity buyers accept.
+      </li>
+      <li>
+        The economy is random. Recessions come about once a decade and last
+        about a year and a half on average. Each recession hits three industries
+        harder than the rest, so a pool that lends across more industries
+        spreads that risk. You see the quarter you are in, never the ones ahead.
+        One economy hits all five CLOs, and at the end you see how each did.
+      </li>
+      <li>
+        Every manager and company in the game is fictional. Your game is saved
+        in this browser only.
+      </li>
+    </ul>
+
+    <div class="mt-8">
+      <InvestorGame client:load />
+    </div>
+
+    <section class="mt-12">
+      <h2 class="text-xl font-semibold">About the numbers</h2>
+      <p class="mt-2 max-w-measure text-sm text-ink-muted">
+        The odds that a loan defaults are derived from Moody's long-run
+        averages, as shown in the <a
+          href="/lessons/fin-3610/credit-risk-and-spreads"
+          class="text-accent underline hover:text-accent-strong"
+          >Credit Risk and Spreads</a
+        > lesson. Every other number is illustrative: loan spreads and prices, the
+        odds that a rating changes or a loan repays early, how often recessions come,
+        recoveries on defaulted loans ({pct(RECOVERY.normal)} in normal times, {
+          pct(RECOVERY.recession)
+        } in a recession), the test minimums and the fees. The note sizes and spreads,
+        the order of payments and the tests follow the <a
+          href="/lessons/fin-3610/clos-and-leveraged-loans"
+          class="text-accent underline hover:text-accent-strong">CLO lesson</a
+        >. SOFR is held at {pct(SOFR)} for the whole deal.
+      </p>
+      <p class="mt-2 max-w-measure text-sm text-ink-muted">
+        The five managers follow simple fixed rules, the ones their cards
+        describe. For a deal's first four years, the cash from loans that repay
+        or are sold buys new loans.
+      </p>
+    </section>
+  </div>
+</BaseLayout>
