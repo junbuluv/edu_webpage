@@ -1,31 +1,13 @@
 import { NOTES, type TestResult } from '@lib/clo/deal';
 import type { QuarterRecord } from '@lib/clo/simulate';
+import { fixed, money, percent } from './format';
 
 // One quarter of a CLO deal in the Finance Lab's CLO game: where the
 // interest collected from the loans went, in the order it was paid, and
 // each class's overcollateralization test against its minimum. From quarter
 // 17 a third table shows where the repaid principal went. A quarter's
 // amounts are small, so these tables show them to two decimals. Both CLO
-// games use it, and its number formats.
-
-/** A number to `digits` decimals, never "-0.0". */
-function fixed(x: number, digits: number): string {
-  const text = x.toFixed(digits);
-  return Number(text) === 0 ? (0).toFixed(digits) : text;
-}
-
-/** An amount held in $ millions, as "$12.3 million". */
-export function money(millions: number, digits = 1): string {
-  const text = fixed(millions, digits);
-  return text.startsWith('-')
-    ? `-$${text.slice(1)} million`
-    : `$${text} million`;
-}
-
-/** A decimal rate as a percent: 0.0415 reads "4.15%" at two digits. */
-export function percent(rate: number, digits = 1): string {
-  return `${fixed(rate * 100, digits)}%`;
-}
+// games use it.
 
 /** "AAA", "AAA and AA", "AAA, AA and A". */
 function listed(names: string[]): string {

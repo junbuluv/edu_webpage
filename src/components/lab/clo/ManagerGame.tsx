@@ -40,7 +40,8 @@ import {
   type Trade,
 } from '@lib/clo/simulate';
 import { pluralize } from '@lib/text/plural';
-import QuarterReport, { money, percent } from './QuarterReport';
+import { money, percent } from './format';
+import QuarterReport from './QuarterReport';
 
 // "Play the CLO manager": build a pool of 50 loans, set two fees, launch if
 // equity buyers would expect 12% a year, trade through 16 quarters, then see
