@@ -1,0 +1,61 @@
+---
+import BaseLayout from '@layouts/BaseLayout.astro';
+
+// The intro to CLO Investing: one card per role. Both games run in the
+// browser; nothing is saved on the server.
+const roles = [
+  {
+    href: '/lab/clo/manager',
+    title: 'Play the CLO manager',
+    blurb:
+      'You pick 50 loans, set your fees and trade through four years. Your goal: the most money from fees plus your $25 million share of the equity. First you must launch: equity buyers need to expect at least 12% a year.',
+  },
+  {
+    href: '/lab/clo/investor',
+    title: 'Play the equity investor',
+    blurb:
+      "You compare five CLOs and buy one's equity at launch. Your goal: the highest return over the deal's eight years. Then see how the other four did in the same economy.",
+  },
+];
+---
+
+<BaseLayout
+  title="CLO Investing"
+  description="A two-role game on CLOs: run a deal as its manager or buy its equity as an investor, through a random economy with recessions."
+>
+  <div class="mx-auto max-w-4xl px-4 py-12">
+    <p class="text-xs font-medium uppercase tracking-wide text-accent">
+      <a href="/lab" class="hover:underline">Finance Lab</a>
+    </p>
+    <h1 class="mt-1 text-3xl font-semibold tracking-tight">CLO Investing</h1>
+    <p class="mt-3 max-w-measure text-pretty text-ink-muted">
+      A CLO is a company that owns a pool of leveraged loans and pays for them
+      with notes rated AAA down to BB plus equity, which is paid last and takes
+      the first loss. Each game draws its own random economy, with recessions.
+      Expect more defaults than in the CLO lesson's example of 2% a year,
+      because the odds that a loan defaults are derived from Moody's long-run
+      averages.
+    </p>
+
+    <ul class="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
+      {
+        roles.map((r) => (
+          <li class="rounded-lg border border-slate-200 bg-white transition hover:border-accent">
+            <a href={r.href} class="block h-full rounded-lg p-5">
+              <h2 class="text-lg font-semibold">{r.title}</h2>
+              <p class="mt-1 text-sm text-ink-muted">{r.blurb}</p>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+
+    <p class="mt-8 max-w-measure text-pretty text-sm text-ink-muted">
+      New to CLOs? Read the <a
+        href="/lessons/fin-3610/clos-and-leveraged-loans"
+        class="text-accent underline hover:text-accent-strong">CLO lesson</a
+      > first: it explains the order of payments and the tests both games use. Companies
+      and managers in this game are fictional.
+    </p>
+  </div>
+</BaseLayout>

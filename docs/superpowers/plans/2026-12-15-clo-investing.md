@@ -206,7 +206,7 @@ Each quarter q from 1 to `upTo`, in this order: `growHurdle`; the economy state;
 
 `poolError` sentences (exact):
 
-- `"Pick N more loans: a pool holds 50."`
+- `"Pick 1 more loan: a pool holds 50."` for one loan, `"Pick N more loans: a pool holds 50."` otherwise
 - `"Too many loans in <industry>: at most 7 (15% of the pool)."`
 - `"The pool costs $X million; the deal raises $500 million."`
 
@@ -214,10 +214,10 @@ Each quarter q from 1 to `upTo`, in this order: `growHurdle`; the economy state;
 
 - `the same input gives the same game`: `runDeal` twice with seed 42, a `fillTypical(42, [])` pool, default fees, no trades, `upTo` 32: deep-equal.
 - `payments always add up`: for seeds 1..50 with typical pools, every quarter's payments sum to its interest collected (within 1e-9), counting deferrals.
-- `a downturn diverts cash from the equity`: across seeds 1..300 at least one run has a quarter with `diverted > 0`, and in every such quarter `toEquity` is 0.
+- `a downturn diverts cash from the equity`: across seeds 1..300 at least one run has a quarter with `diverted > 0`, and in every such quarter either `toEquity` is 0 or the tests all pass after the diversion (the cure completed).
 - `the result adds up`: at 32, `managerScore` equals fees total plus `stakeGain`, and `stakeGain` equals `(25/45) * sum(equityCash) - 25`; an equity that receives nothing has `equityIrr` -1.
 - `launch test`: `projectEquityReturn` of `fillTypical(s, [])` at default fees is >= 0.12 for seeds 1..20; it falls strictly as `subFee` rises from 0.001 to 0.005 in 0.001 steps.
-- `pool checks`: 49 loans gives `"Pick 1 more loans: a pool holds 50."`; 8 in one industry gives the industry sentence; a typical pool gives null; `fillTypical` keeps CCC par at or under 37.5.
+- `pool checks`: 49 loans gives `"Pick 1 more loan: a pool holds 50."`; 8 in one industry gives the industry sentence; a typical pool gives null; `fillTypical` keeps CCC par at or under 37.5.
 - `trade checks`: at quarter 17 any buy is refused with the reinvestment sentence; buying a held loan, selling a loan not held, buying a defaulted loan, buying with too little cash, and an 8th lot in an industry each give their sentence.
 - `doing nothing is the same run without trades`: a run with trades and the same input with `trades: []` share every `state` and every event for loans held in both.
 

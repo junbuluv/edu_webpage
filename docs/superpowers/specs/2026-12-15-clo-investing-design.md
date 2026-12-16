@@ -194,7 +194,8 @@ FIN 3610 students first, and anyone visiting the Finance Lab: no sign-in.
    by construction. The menu lists about 90 loans with filters by rating and
    industry. "Fill the rest" picks a typical mix so a student can start from
    a full pool and swap loans in and out. No industry may exceed 15%.
-2. **Set the fees** with three labeled sliders.
+2. **Set the fees** with two labeled sliders, senior and subordinated; the
+   incentive fee is fixed.
 3. **Launch test.** The page shows the equity's projected annual return under
    a base case: every loan defaults at its long-run average rate, no
    recession, no trading, and the incentive fee included. At 12% or more the
