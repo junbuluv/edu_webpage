@@ -1,18 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent, ReactNode, RefObject } from 'react';
+import { useMemo, useState } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import {
   CCC_LIMIT,
   EQUITY,
   FEES,
   INCENTIVE,
+  INDUSTRY_LIMIT,
+  INDUSTRY_LOTS,
   LOT,
   MANAGER_STAKE,
   POOL,
+  POOL_LOTS,
   SOFR,
 } from '@lib/clo/deal';
 import {
   INDUSTRIES,
   QUARTERS,
+  RATINGS,
   REINVEST_QUARTERS,
   type Rating,
   type Status,
@@ -28,11 +32,14 @@ import {
 import {
   LAUNCH_HURDLE,
   fillTypical,
+  industryLots,
+  launchMenu,
   poolError,
   projectEquityReturn,
   roundedDown,
   runDeal,
   tradeError,
+  worth,
   type DealInput,
   type DealResult,
   type DealRun,
@@ -41,17 +48,20 @@ import {
   type Trade,
 } from '@lib/clo/simulate';
 import { pluralize } from '@lib/text/plural';
-import { money, percent, returnText } from './format';
+import { cutPercent, money, percent, returnText } from './format';
 import QuarterReport from './QuarterReport';
+import { useSavedGame } from './useSavedGame';
 import {
   Figures,
-  NewGame,
+  GameFrame,
   note,
   outline,
   primary,
   secondary,
+  SettingUp,
   small,
   stageHeading,
+  type HeadingRef,
 } from './ui';
 
 // "Play the CLO manager": build a pool of 50 loans, set two fees, launch if
@@ -60,15 +70,11 @@ import {
 // player's decisions are kept, in this browser; the whole deal is replayed
 // from them on every change.
 
-/** A pool is 50 lots of $10M. */
-const POOL_LOTS = POOL / LOT;
 /** Fees move in steps of 0.05% of the pool a year: 5 basis points. */
 const FEE_STEP_BP = 5;
-const RATINGS: readonly Rating[] = ['BB', 'B', 'CCC'];
 const TRADE_LIMIT = `This game has reached its limit of ${MAX_TRADES.toLocaleString('en-US')} trades. You can still move through the quarters.`;
 
 type Change = (next: (now: ManagerSave) => ManagerSave | null) => void;
-type HeadingRef = RefObject<HTMLHeadingElement | null>;
 /** What the last trade did, shown above the table it was made in. */
 interface Message {
   side: Trade['side'];
@@ -106,19 +112,6 @@ const inputOf = (save: ManagerSave): DealInput => ({
   trades: save.trades,
 });
 
-/** The loans on offer at launch: what an empty deal could buy in quarter 0. */
-const launchMenu = (seed: number): Holding[] =>
-  runDeal(
-    {
-      seed,
-      loanIds: [],
-      seniorFee: FEES.senior.default,
-      subFee: FEES.sub.default,
-      trades: [],
-    },
-    0,
-  ).menu;
-
 /**
  * The two launch checks, the same ones a saved game must pass to load: the
  * pool is complete and within its limits, and equity buyers are projected
@@ -154,15 +147,11 @@ function feeFromBp(bp: number, range: { min: number; max: number }): number {
   return Math.min(range.max, Math.max(range.min, snapped / 10000));
 }
 
-/** A projected return cut to one decimal, so 11.96% never reads as 12.0%. */
-const cutPercent = (rate: number) => percent(Math.floor(rate * 1000) / 1000);
 /**
  * An amount in the trading panel, to two decimals: the cash and what a
  * trade brings in or costs, so a lot sold and bought back reads the same.
  */
 const cents = (x: number) => money(x, 2);
-/** What a lot costs to buy, or brings in when sold. */
-const worth = (h: Holding) => (h.price * h.par) / 100;
 const signedMoney = (x: number) => {
   const text = money(x);
   return text.startsWith('-') || text === money(0) ? text : `+${text}`;
@@ -171,9 +160,7 @@ const signedMoney = (x: number) => {
 /** The figures a manager watches on a set of loans. */
 function describe(held: Holding[]) {
   const live = held.filter((h) => h.status !== 'D');
-  const perIndustry = INDUSTRIES.map(
-    (_, i) => live.filter((h) => h.loan.industry === i).length,
-  );
+  const perIndustry = industryLots(held);
   const most = Math.max(...perIndustry);
   const crowded = INDUSTRIES.filter((_, i) => perIndustry[i] === most);
   return {
@@ -185,8 +172,8 @@ function describe(held: Holding[]) {
     largest: `${most} ${pluralize(most, 'loan')}`,
     largestNote:
       most === 0
-        ? 'At most 7 in one industry'
-        : `${crowded.length > 2 ? `${crowded[0]} and ${crowded.length - 1} others` : crowded.join(' and ')}. At most 7.`,
+        ? `At most ${INDUSTRY_LOTS} in one industry`
+        : `${crowded.length > 2 ? `${crowded[0]} and ${crowded.length - 1} others` : crowded.join(' and ')}. At most ${INDUSTRY_LOTS}.`,
   };
 }
 
@@ -409,9 +396,10 @@ function Build({
         </h2>
         <p className={`mt-1 ${note}`}>
           Pick {POOL_LOTS} loans of {money(LOT, 0)} each from the {menu.length}{' '}
-          on offer. At most 7 may come from one industry (15% of the pool). Each
-          loan pays SOFR, held at {percent(SOFR, 0)}, plus its spread. A price
-          is per 100 of par. Every company is fictional.
+          on offer. At most {INDUSTRY_LOTS} may come from one industry (
+          {percent(INDUSTRY_LIMIT, 0)} of the pool). Each loan pays SOFR, held
+          at {percent(SOFR, 0)}, plus its spread. A price is per 100 of par.
+          Every company is fictional.
         </p>
         <Figures
           items={[
@@ -864,8 +852,8 @@ function Run({
         <p className={`mt-1 ${note}`}>
           Each purchase is one {money(LOT, 0)} lot at the price shown, paid from
           your cash of {cash}. A loan you buy keeps its row here, marked Bought,
-          until the next quarter. At most 7 of your loans may be in one
-          industry. Every company is fictional.
+          until the next quarter. At most {INDUSTRY_LOTS} of your loans may be
+          in one industry. Every company is fictional.
         </p>
         <div className="mt-4 flex flex-wrap items-end gap-4">
           <Filters {...filter} />
@@ -1019,74 +1007,30 @@ function Results({
 }
 
 export default function ManagerGame() {
-  const [save, setSave] = useState<ManagerSave | null>(null);
-  const [storageOk, setStorageOk] = useState(true);
   const [message, setMessage] = useState<Message | null>(null);
-  // The game as of the last change, so that two clicks before the page
-  // redraws both count.
-  const latest = useRef<ManagerSave | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const moveFocus = useRef(false);
-  // True from a click that changes the stage until the next fresh click.
-  const staged = useRef(false);
-
-  function persist(next: ManagerSave) {
-    latest.current = next;
-    setSave(next);
-    try {
-      window.localStorage.setItem(MANAGER_KEY, JSON.stringify(next));
-      setStorageOk(true);
-    } catch {
-      setStorageOk(false);
-    }
-  }
-
-  useEffect(() => {
-    let saved: ManagerSave | null = null;
-    try {
-      const text = window.localStorage.getItem(MANAGER_KEY);
-      saved = text ? parseManagerSave(JSON.parse(text)) : null;
-    } catch {
-      // Storage that cannot be read, or text that is not JSON: a fresh game.
-    }
-    persist(saved ? settled(saved) : freshGame());
-  }, []);
+  const {
+    save,
+    storageOk,
+    heading,
+    latest,
+    persist,
+    change,
+    stray,
+    newStage,
+    newGame,
+  } = useSavedGame({
+    key: MANAGER_KEY,
+    parse: parseManagerSave,
+    settled,
+    fresh: freshGame,
+    stageOf: (s) =>
+      !s.launched ? 'build' : s.quarter >= QUARTERS ? 'results' : 'run',
+  });
 
   const run = useMemo(
     () => (save?.launched ? runDeal(inputOf(save), save.quarter) : null),
     [save],
   );
-
-  // When a click moves the game to a new stage, the old buttons are gone:
-  // put focus, and so the view, on the new stage's heading. Never on load.
-  const stage = !save?.launched ? 'build' : run?.done ? 'results' : 'run';
-  useEffect(() => {
-    if (!moveFocus.current) return;
-    moveFocus.current = false;
-    heading.current?.focus();
-  }, [stage, save?.seed]);
-
-  /** Change the game from its latest state; `next` returns null to refuse. */
-  const change: Change = (next) => {
-    const now = latest.current;
-    const after = now && next(now);
-    if (after) persist(after);
-  };
-
-  /**
-   * Whether a click is the second click of a double click whose first click
-   * changed the stage. The page under the pointer is new by then, so that
-   * click must not press whatever button now lies there.
-   */
-  function stray(e: MouseEvent): boolean {
-    if (e.detail <= 1) staged.current = false;
-    return staged.current;
-  }
-
-  function newStage() {
-    moveFocus.current = true;
-    staged.current = true;
-  }
 
   function launch(e: MouseEvent) {
     if (stray(e)) return;
@@ -1154,23 +1098,15 @@ export default function ManagerGame() {
     });
   }
 
-  function newGame() {
-    newStage();
+  function startOver() {
     setMessage(null);
-    persist(freshGame());
+    newGame();
   }
 
-  if (!save)
-    return <p className="text-sm text-ink-muted">Setting up your game…</p>;
+  if (!save) return <SettingUp />;
 
   return (
-    <div className="space-y-8">
-      {!storageOk && (
-        <p className="max-w-measure rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          This browser is not saving your game (storage is blocked or full). It
-          will reset when you leave the page.
-        </p>
-      )}
+    <GameFrame storageOk={storageOk} seed={save.seed} onNewGame={startOver}>
       {!save.launched || !run ? (
         <Build
           save={save}
@@ -1191,9 +1127,6 @@ export default function ManagerGame() {
           onFinish={finish}
         />
       )}
-      <div className="border-t border-slate-200 pt-4">
-        <NewGame key={save.seed} onConfirm={newGame} />
-      </div>
-    </div>
+    </GameFrame>
   );
 }

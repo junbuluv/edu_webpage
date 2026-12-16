@@ -6,10 +6,14 @@
 // `node --test` can run it.
 import {
   EQUITY,
+  INDUSTRY_LIMIT,
+  INDUSTRY_LOTS,
   LOT,
   MANAGER_STAKE,
   NOTES,
   POOL,
+  POOL_LOTS,
+  ROUNDING,
   SOFR,
   growHurdle,
   irr,
@@ -148,24 +152,20 @@ export interface DealRun {
 /** Equity buyers must expect at least this return a year for a launch. */
 export const LAUNCH_HURDLE = 0.12;
 
-/** A pool is 50 lots of $10M. */
-const POOL_LOTS = POOL / LOT;
-/** 15% of the $500M pool is $75M, so seven $10M lots of one industry. */
-const INDUSTRY_LOTS = 7;
 /** The lots of each rating that a typical pool aims at. */
 const TYPICAL: Record<Rating, number> = { BB: 10, B: 37, CCC: 3 };
+/** The industry limit as the messages write it: "15%". */
+const INDUSTRY_SHARE = `${Math.round(INDUSTRY_LIMIT * 100)}%`;
 /** The order in which ratings are tried when two are equally short. */
-const RATINGS: readonly Rating[] = ['B', 'BB', 'CCC'];
+const TIE_ORDER: readonly Rating[] = ['B', 'BB', 'CCC'];
 /** Quarters between a default and the cash recovered from it. */
 const RECOVERY_LAG = 2;
-/** Amounts closer than this are the same amount. */
-const ROUNDING = 1e-9;
 /** A higher number is a worse status. */
 const RANK: Record<Status, number> = { BB: 0, B: 1, CCC: 2, D: 3 };
 
 const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 /** What a lot costs to buy, or brings in when sold. */
-const worth = (h: Holding) => (h.price * h.par) / 100;
+export const worth = (h: Holding) => (h.price * h.par) / 100;
 const parOf = (h: Holding) => h.par;
 /** Whether a loan has not defaulted. */
 const live = (h: Holding) => h.status !== 'D';
@@ -226,7 +226,7 @@ function offered(world: World, loan: Loan, q: number): boolean {
 }
 
 /** The 90 loans on the menu at launch. */
-function launchMenu(seed: number): Holding[] {
+export function launchMenu(seed: number): Holding[] {
   return universe(seed)
     .filter((loan) => loan.issued === 0)
     .map((loan) => ({
@@ -248,7 +248,7 @@ function pickedFrom(menu: Holding[], loanIds: string[]): Holding[] {
 }
 
 /** How many loans that have not defaulted are in each industry. */
-function industryLots(held: Holding[]): number[] {
+export function industryLots(held: Holding[]): number[] {
   const lots = INDUSTRIES.map(() => 0);
   for (const h of held) if (live(h)) lots[h.loan.industry] += 1;
   return lots;
@@ -270,7 +270,7 @@ function typicalPick(
   for (const h of held) if (h.status !== 'D') lots[h.status] += 1;
   const inIndustry = industryLots(held);
   const short = (rating: Rating) => TYPICAL[rating] - lots[rating];
-  for (const rating of [...RATINGS].sort((a, b) => short(b) - short(a))) {
+  for (const rating of [...TIE_ORDER].sort((a, b) => short(b) - short(a))) {
     if (rating === 'CCC' && short('CCC') <= 0) continue;
     let best: Holding | null = null;
     for (const offer of offers) {
@@ -313,18 +313,19 @@ export function fillTypical(seed: number, loanIds: string[]): string[] {
 export function poolError(seed: number, loanIds: string[]): string | null {
   const picked = pickedFrom(launchMenu(seed), loanIds);
   const missing = POOL_LOTS - picked.length;
-  if (missing === 1) return 'Pick 1 more loan: a pool holds 50.';
-  if (missing > 0) return `Pick ${missing} more loans: a pool holds 50.`;
+  if (missing === 1) return `Pick 1 more loan: a pool holds ${POOL_LOTS}.`;
+  if (missing > 0)
+    return `Pick ${missing} more loans: a pool holds ${POOL_LOTS}.`;
   const crowded = industryLots(picked).findIndex((n) => n > INDUSTRY_LOTS);
   if (crowded >= 0)
-    return `Too many loans in ${INDUSTRIES[crowded]}: at most 7 (15% of the pool).`;
+    return `Too many loans in ${INDUSTRIES[crowded]}: at most ${INDUSTRY_LOTS} (${INDUSTRY_SHARE} of the pool).`;
   const cost = sum(picked.map(worth));
   if (cost > POOL + ROUNDING)
-    return `The pool costs $${roundedUp(cost, 1)} million; the deal raises $500 million.`;
+    return `The pool costs $${roundedUp(cost, 1)} million; the deal raises $${POOL} million.`;
   // No lot costs under $9.9M at launch, so more than 50 always cost too
   // much. This catches them if launch prices ever fall.
   if (missing < 0)
-    return `Remove ${-missing} ${missing === -1 ? 'loan' : 'loans'}: a pool holds 50.`;
+    return `Remove ${-missing} ${missing === -1 ? 'loan' : 'loans'}: a pool holds ${POOL_LOTS}.`;
   return null;
 }
 
@@ -334,7 +335,7 @@ export function poolError(seed: number, loanIds: string[]): string | null {
  */
 export function tradeError(run: DealRun, trade: Trade): string | null {
   if (run.quarter > REINVEST_QUARTERS || trade.quarter > REINVEST_QUARTERS)
-    return 'Trading stops after quarter 16, when the reinvestment period ends.';
+    return `Trading stops after quarter ${REINVEST_QUARTERS}, when the reinvestment period ends.`;
   const held = run.holdings.some((h) => h.loan.id === trade.loanId);
   if (trade.side === 'sell') return held ? null : 'You do not hold that loan.';
   if (held) return 'You already hold that loan.';
@@ -343,7 +344,7 @@ export function tradeError(run: DealRun, trade: Trade): string | null {
   if (worth(offer) > run.cash + ROUNDING)
     return `Not enough cash: this lot costs $${roundedUp(worth(offer), 2)} million and you have $${roundedDown(run.cash, 2)} million.`;
   if (industryLots(run.holdings)[offer.loan.industry] >= INDUSTRY_LOTS)
-    return 'That would put more than 15% of the pool in one industry.';
+    return `That would put more than ${INDUSTRY_SHARE} of the pool in one industry.`;
   return null;
 }
 

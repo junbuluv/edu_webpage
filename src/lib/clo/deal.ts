@@ -15,6 +15,12 @@ export const EQUITY = 45;
 export const MANAGER_STAKE = 25;
 /** Par of one lot of a loan. */
 export const LOT = 10;
+/** A pool is 50 lots of $10M. */
+export const POOL_LOTS = POOL / LOT;
+/** The most of the pool that may be lent to one industry. */
+export const INDUSTRY_LIMIT = 0.15;
+/** 15% of the $500M pool is $75M, so seven $10M lots of one industry. */
+export const INDUSTRY_LOTS = Math.floor((INDUSTRY_LIMIT * POOL) / LOT);
 /** CCC loans above this share of POOL count at market price in the tests. */
 export const CCC_LIMIT = 0.075;
 
@@ -139,10 +145,11 @@ function repayNotes(amount: number, balances: number[]): number {
 }
 
 /**
- * A test cured to exactly its minimum must pass the next time it is
- * measured, whichever way the division rounds.
+ * Amounts closer than this are the same amount: a test cured to exactly
+ * its minimum passes whichever way the division rounds, and a lot that
+ * costs exactly the cash left can be bought.
  */
-const ROUNDING = 1e-9;
+export const ROUNDING = 1e-9;
 
 /**
  * Pay out one quarter's interest in the deal's order: the senior fee, then

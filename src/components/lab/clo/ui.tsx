@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 // Interface pieces the two CLO games in the Finance Lab share, so the
 // manager's page and the investor's page look and behave alike.
@@ -17,6 +18,45 @@ export const stageHeading =
 // `text-pretty` keeps a single word from being left alone on a last line;
 // these notes hold names and amounts, so their line breaks vary.
 export const note = 'max-w-measure text-pretty text-sm text-ink-muted';
+
+/** The heading that a stage of a game puts focus on. */
+export type HeadingRef = RefObject<HTMLHeadingElement | null>;
+
+/** What a game shows until its saved game has loaded. */
+export function SettingUp() {
+  return <p className="text-sm text-ink-muted">Setting up your game…</p>;
+}
+
+/**
+ * A game, with a warning above it when this browser cannot save it and
+ * "New game" below it.
+ */
+export function GameFrame({
+  storageOk,
+  seed,
+  onNewGame,
+  children,
+}: {
+  storageOk: boolean;
+  seed: number;
+  onNewGame: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-8">
+      {!storageOk && (
+        <p className="max-w-measure rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          This browser is not saving your game (storage is blocked or full). It
+          will reset when you leave the page.
+        </p>
+      )}
+      {children}
+      <div className="border-t border-slate-200 pt-4">
+        <NewGame key={seed} onConfirm={onNewGame} />
+      </div>
+    </div>
+  );
+}
 
 /** A row of labeled figures, each with an optional line of detail. */
 export function Figures({

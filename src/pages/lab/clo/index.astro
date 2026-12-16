@@ -1,6 +1,8 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
 import LabTabs from '@components/lab/LabTabs.astro';
+import { MANAGER_STAKE, POOL_LOTS } from '@lib/clo/deal';
+import { LAUNCH_HURDLE } from '@lib/clo/simulate';
 
 // The intro to CLO Investing: one card per role. Both games run in the
 // browser; nothing is saved on the server.
@@ -8,8 +10,7 @@ const roles = [
   {
     href: '/lab/clo/manager',
     title: 'Play the CLO manager',
-    blurb:
-      'You pick 50 loans, set your fees and trade through four years. Your goal: the most money from fees plus your $25 million share of the equity. First you must launch: equity buyers need to expect at least 12% a year.',
+    blurb: `You pick ${POOL_LOTS} loans, set your fees and trade through four years. Your goal: the most money from fees plus your $${MANAGER_STAKE} million share of the equity. First you must launch: equity buyers need to expect at least ${Math.round(LAUNCH_HURDLE * 100)}% a year.`,
   },
   {
     href: '/lab/clo/investor',

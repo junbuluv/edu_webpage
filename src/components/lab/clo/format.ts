@@ -20,6 +20,11 @@ export function percent(rate: number, digits = 1): string {
   return `${fixed(rate * 100, digits)}%`;
 }
 
+/** A projected return cut to one decimal, so 11.96% never reads as 12.0%. */
+export function cutPercent(rate: number): string {
+  return percent(Math.floor(rate * 1000) / 1000);
+}
+
 /** An equity's return a year; one that was never paid reads "-100%". */
 export function returnText(rate: number): string {
   return rate === -1 ? percent(rate, 0) : percent(rate);

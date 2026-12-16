@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent, RefObject } from 'react';
+import { useMemo } from 'react';
+import type { MouseEvent } from 'react';
 import {
   CartesianGrid,
   Legend,
@@ -12,10 +12,18 @@ import {
   YAxis,
 } from 'recharts';
 import ChartFrame from '@components/viz/ChartFrame';
-import { CCC_LIMIT, EQUITY, INCENTIVE, LOT, POOL } from '@lib/clo/deal';
+import {
+  CCC_LIMIT,
+  EQUITY,
+  INCENTIVE,
+  LOT,
+  POOL,
+  POOL_LOTS,
+} from '@lib/clo/deal';
 import {
   INDUSTRIES,
   QUARTERS,
+  RATINGS,
   REINVEST_QUARTERS,
   type Rating,
 } from '@lib/clo/economy';
@@ -34,16 +42,19 @@ import {
   type QuarterRecord,
 } from '@lib/clo/simulate';
 import { pluralize } from '@lib/text/plural';
-import { money, percent, returnText } from './format';
+import { cutPercent, money, percent, returnText } from './format';
 import QuarterReport from './QuarterReport';
+import { useSavedGame } from './useSavedGame';
 import {
   Figures,
-  NewGame,
+  GameFrame,
   note,
   outline,
   primary,
   secondary,
+  SettingUp,
   stageHeading,
+  type HeadingRef,
 } from './ui';
 
 // "Play the equity investor": compare five ready-made CLOs, buy the equity
@@ -51,7 +62,6 @@ import {
 // all five did in the same economy. Only the seed, the pick and the quarter
 // reached are kept, in this browser; the deals are replayed from the seed.
 
-const RATINGS: readonly Rating[] = ['BB', 'B', 'CCC'];
 /** One line color for each of the five CLOs, in the order of the cards. */
 const SERIES = [
   'var(--chart-1)',
@@ -70,8 +80,6 @@ const PLACES = [
 ];
 /** The chart marks the end of each year. */
 const YEAR_ENDS = Array.from({ length: QUARTERS / 4 + 1 }, (_, i) => i * 4);
-
-type HeadingRef = RefObject<HTMLHeadingElement | null>;
 
 /** A ready-made CLO as its card shows it. */
 interface Offer {
@@ -144,8 +152,6 @@ const sum = (xs: number[]) => xs.reduce((s, x) => s + x, 0);
 const cashTo = (r: QuarterRecord) => r.payments.toEquity + r.principal.toEquity;
 const defaultsIn = (r: QuarterRecord) =>
   r.events.filter((e) => e.kind === 'default');
-/** A projected return cut to one decimal, so it never reads above itself. */
-const cutPercent = (rate: number) => percent(Math.floor(rate * 1000) / 1000);
 /** A fee as the cards and the page write it. */
 const feeText = (fee: number) => `${percent(fee, 2)} a year`;
 
@@ -165,7 +171,7 @@ function Choose({
         Choose a CLO
       </h2>
       <p className={`mt-1 ${note}`}>
-        Five managers launch a CLO today, each on a pool of {POOL / LOT} loans
+        Five managers launch a CLO today, each on a pool of {POOL_LOTS} loans
         from the same market. Buy the equity of one. You cannot sell it or
         switch later. Every manager and company is fictional.
       </p>
@@ -591,37 +597,15 @@ function Results({
 }
 
 export default function InvestorGame() {
-  const [save, setSave] = useState<InvestorSave | null>(null);
-  const [storageOk, setStorageOk] = useState(true);
-  // The game as of the last change, so that two clicks before the page
-  // redraws both count.
-  const latest = useRef<InvestorSave | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const moveFocus = useRef(false);
-  // True from a click that changes the stage until the next fresh click.
-  const staged = useRef(false);
-
-  function persist(next: InvestorSave) {
-    latest.current = next;
-    setSave(next);
-    try {
-      window.localStorage.setItem(INVESTOR_KEY, JSON.stringify(next));
-      setStorageOk(true);
-    } catch {
-      setStorageOk(false);
-    }
-  }
-
-  useEffect(() => {
-    let saved: InvestorSave | null = null;
-    try {
-      const text = window.localStorage.getItem(INVESTOR_KEY);
-      saved = text ? parseInvestorSave(JSON.parse(text)) : null;
-    } catch {
-      // Storage that cannot be read, or text that is not JSON: a fresh game.
-    }
-    persist(saved ? settled(saved) : freshGame());
-  }, []);
+  const { save, storageOk, heading, change, stray, newStage, newGame } =
+    useSavedGame({
+      key: INVESTOR_KEY,
+      parse: parseInvestorSave,
+      settled,
+      fresh: freshGame,
+      stageOf: (s) =>
+        s.pick === null ? 'choose' : s.quarter >= QUARTERS ? 'results' : 'hold',
+    });
 
   const seed = save?.seed;
   const bought = save != null && save.pick !== null;
@@ -636,41 +620,6 @@ export default function InvestorGame() {
       game && seed !== undefined && bought ? runAll(seed, game.offers) : null,
     [game, seed, bought],
   );
-
-  // When a click moves the game to a new stage, the old buttons are gone:
-  // put focus, and so the view, on the new stage's heading. Never on load.
-  const stage = !bought
-    ? 'choose'
-    : save.quarter >= QUARTERS
-      ? 'results'
-      : 'hold';
-  useEffect(() => {
-    if (!moveFocus.current) return;
-    moveFocus.current = false;
-    heading.current?.focus();
-  }, [stage, seed]);
-
-  /** Change the game from its latest state; `next` returns null to refuse. */
-  function change(next: (now: InvestorSave) => InvestorSave | null) {
-    const now = latest.current;
-    const after = now && next(now);
-    if (after) persist(after);
-  }
-
-  /**
-   * Whether a click is the second click of a double click whose first click
-   * changed the stage. The page under the pointer is new by then, so that
-   * click must not press whatever button now lies there.
-   */
-  function stray(e: MouseEvent): boolean {
-    if (e.detail <= 1) staged.current = false;
-    return staged.current;
-  }
-
-  function newStage() {
-    moveFocus.current = true;
-    staged.current = true;
-  }
 
   function buy(pick: number, e: MouseEvent) {
     if (stray(e)) return;
@@ -692,23 +641,11 @@ export default function InvestorGame() {
     });
   }
 
-  function newGame() {
-    newStage();
-    persist(freshGame());
-  }
-
-  if (!save || !game)
-    return <p className="text-sm text-ink-muted">Setting up your game…</p>;
+  if (!save || !game) return <SettingUp />;
 
   const { pick } = save;
   return (
-    <div className="space-y-8">
-      {!storageOk && (
-        <p className="max-w-measure rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          This browser is not saving your game (storage is blocked or full). It
-          will reset when you leave the page.
-        </p>
-      )}
+    <GameFrame storageOk={storageOk} seed={save.seed} onNewGame={newGame}>
       {pick === null || !ended ? (
         <Choose offers={game.offers} heading={heading} onBuy={buy} />
       ) : save.quarter >= QUARTERS ? (
@@ -727,9 +664,6 @@ export default function InvestorGame() {
           onAdvance={advance}
         />
       )}
-      <div className="border-t border-slate-200 pt-4">
-        <NewGame key={save.seed} onConfirm={newGame} />
-      </div>
-    </div>
+    </GameFrame>
   );
 }
