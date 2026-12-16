@@ -3,12 +3,20 @@
 // hits all five. Each is a whole deal: a starting pool, the two fees and,
 // for three of them, a fixed trading rule. Everything comes from the game's
 // seed. Pure and alias-free so `node --test` can run it.
-import { FEES, LOT, POOL } from './deal.ts';
-import { INDUSTRIES } from './economy.ts';
+import { FEES, INDUSTRY_LOTS, POOL, POOL_LOTS, ROUNDING } from './deal.ts';
 import type { Status } from './economy.ts';
-import { priceOf, universe } from './loans.ts';
-import { LAUNCH_HURDLE, fillTypical, projectEquityReturn } from './simulate.ts';
+import {
+  LAUNCH_HURDLE,
+  fillTypical,
+  industryLots,
+  launchMenu,
+  projectEquityReturn,
+  worth,
+} from './simulate.ts';
 import type { DealInput, Holding, ManagerRule } from './simulate.ts';
+
+/** How many ready-made deals the investor chooses among. */
+export const READY_MADE_COUNT = 5;
 
 export interface ReadyMade {
   /** 'cautious', 'typical', 'bargain', 'fee-heavy' or 'quick-seller'. */
@@ -21,14 +29,6 @@ export interface ReadyMade {
   input: Omit<DealInput, 'seed'>;
 }
 
-// The limits that `poolError` and `tradeError` in simulate.ts check.
-/** A pool starts as 50 lots of $10M. */
-const POOL_LOTS = POOL / LOT;
-/** At most seven lots in one industry: 15% of the pool. */
-const INDUSTRY_LOTS = 7;
-/** Amounts closer than this are the same amount. */
-const ROUNDING = 1e-9;
-
 /** The cautious deal's fees, each a share of the pool a year. */
 const CAUTIOUS_FEES = { seniorFee: 0.001, subFee: 0.0015 };
 /** The fee-heavy deal's senior fee. */
@@ -39,9 +39,6 @@ const HEAVY_SENIOR_FEE = 0.002;
  * 0.40%, one step above the typical 0.35%.
  */
 const HEAVY_SUB_STEPS = { most: 13, least: 8 };
-
-/** What a lot costs to buy, or brings in when sold. */
-const worth = (h: Holding) => (h.price * h.par) / 100;
 
 /**
  * The loans of `offers`, the one paying the highest spread for its price
@@ -94,10 +91,8 @@ function picks(
   cash: number,
 ): Holding[] {
   // A defaulted loan counts in no industry, as in `tradeError`.
-  const live = held.filter((h) => h.status !== 'D');
-  const inIndustry = INDUSTRIES.map(() => 0);
-  for (const h of live) inIndustry[h.loan.industry] += 1;
-  let ccc = live.filter((h) => h.status === 'CCC').length;
+  const inIndustry = industryLots(held);
+  let ccc = held.filter((h) => h.status === 'CCC').length;
   let left = cash;
   const bought: Holding[] = [];
   for (const offer of taste.wants(menu)) {
@@ -118,15 +113,7 @@ function picks(
  * 100, so the cash runs out at 50 lots.
  */
 function startingPool(seed: number, taste: Taste): string[] {
-  const menu: Holding[] = universe(seed)
-    .filter((loan) => loan.issued === 0)
-    .map((loan) => ({
-      loan,
-      status: loan.rating,
-      price: priceOf(loan, loan.rating, 'normal', 0),
-      par: LOT,
-    }));
-  return picks(taste, menu, [], POOL)
+  return picks(taste, launchMenu(seed), [], POOL)
     .slice(0, POOL_LOTS)
     .map((h) => h.loan.id);
 }

@@ -2,7 +2,7 @@
 import BaseLayout from '@layouts/BaseLayout.astro';
 import LabTabs from '@components/lab/LabTabs.astro';
 import ManagerGame from '@components/lab/clo/ManagerGame';
-import { EQUITY, MANAGER_STAKE, POOL, SOFR } from '@lib/clo/deal';
+import { EQUITY, MANAGER_STAKE, POOL, POOL_LOTS, SOFR } from '@lib/clo/deal';
 import { RECOVERY } from '@lib/clo/economy';
 import { LAUNCH_HURDLE } from '@lib/clo/simulate';
 
@@ -12,7 +12,7 @@ const millions = (amount: number) => `$${amount} million`;
 
 <BaseLayout
   title="Play the CLO manager"
-  description="A game on running a CLO: build a pool of 50 leveraged loans, set your fees, launch the deal and trade through a random economy for four years."
+  description={`A game on running a CLO: build a pool of ${POOL_LOTS} leveraged loans, set your fees, launch the deal and trade through a random economy for four years.`}
 >
   <div class="mx-auto max-w-5xl px-4 py-12">
     <LabTabs current="clo" />

@@ -7,7 +7,7 @@ import { QUARTERS, REINVEST_QUARTERS, drawEconomy } from './economy.ts';
 import type { Rating, Status } from './economy.ts';
 import { priceOf, universe } from './loans.ts';
 import type { Loan } from './loans.ts';
-import { readyMade } from './managers.ts';
+import { READY_MADE_COUNT, readyMade } from './managers.ts';
 import type { ReadyMade } from './managers.ts';
 import {
   LAUNCH_HURDLE,
@@ -174,6 +174,7 @@ function watch(seed: number, d: ReadyMade) {
 test('five deals in a fixed order', () => {
   for (const seed of [1, 7, 20]) {
     const deals = readyMade(seed);
+    assert.equal(deals.length, READY_MADE_COUNT);
     assert.deepEqual(
       deals.map((d) => d.id),
       IDS,

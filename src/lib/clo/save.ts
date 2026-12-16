@@ -3,10 +3,16 @@
 // payment are replayed from those each time, never saved. Pure and
 // alias-free so `node --test` can run it. Anything that does not parse
 // means a fresh game, never a crash.
-import { FEES, LOT, POOL } from './deal.ts';
+import { FEES, POOL_LOTS } from './deal.ts';
 import { QUARTERS, REINVEST_QUARTERS } from './economy.ts';
 import { universe } from './loans.ts';
-import { LAUNCH_HURDLE, poolError, projectEquityReturn } from './simulate.ts';
+import { READY_MADE_COUNT } from './managers.ts';
+import {
+  LAUNCH_HURDLE,
+  launchMenu,
+  poolError,
+  projectEquityReturn,
+} from './simulate.ts';
 import type { Trade } from './simulate.ts';
 
 /** Where the manager's game is kept in localStorage. */
@@ -46,16 +52,12 @@ export interface InvestorSave {
 
 /** `hashSeed` keeps 32 bits of a seed, so larger seeds would repeat games. */
 const MAX_SEED = 2 ** 32 - 1;
-/** A pool is 50 lots of $10M. */
-const POOL_LOTS = POOL / LOT;
 /**
  * The most trades a save may hold. Selling the whole pool and buying
  * another in every one of the 16 quarters takes 1,600. A page must refuse
  * a trade past this number: a save holding more would not load again.
  */
 export const MAX_TRADES = 2000;
-/** The investor chooses among the five deals of `readyMade`. */
-const READY_MADE = 5;
 
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -109,10 +111,7 @@ export function parseManagerSave(raw: unknown): ManagerSave | null {
   if (!Array.isArray(trades) || trades.length > MAX_TRADES) return null;
   if (!launched && (quarter !== 0 || trades.length > 0)) return null;
 
-  const loans = universe(seed);
-  const atLaunch = new Set(
-    loans.filter((loan) => loan.issued === 0).map((loan) => loan.id),
-  );
+  const atLaunch = new Set(launchMenu(seed).map((h) => h.loan.id));
   const pool: string[] = [];
   for (const id of loanIds) {
     if (typeof id !== 'string' || !atLaunch.has(id)) return null;
@@ -126,7 +125,7 @@ export function parseManagerSave(raw: unknown): ManagerSave | null {
     if (!(projected >= LAUNCH_HURDLE)) return null;
   }
 
-  const everIssued = new Set(loans.map((loan) => loan.id));
+  const everIssued = new Set(universe(seed).map((loan) => loan.id));
   const lastTrade = Math.min(quarter, REINVEST_QUARTERS);
   const made: Trade[] = [];
   for (const x of trades) {
@@ -155,7 +154,7 @@ export function parseInvestorSave(raw: unknown): InvestorSave | null {
   if (!isObject(raw) || raw.v !== 1) return null;
   const { seed, pick, quarter } = raw;
   if (!isSeed(seed)) return null;
-  if (pick !== null && !isWhole(pick, 0, READY_MADE - 1)) return null;
+  if (pick !== null && !isWhole(pick, 0, READY_MADE_COUNT - 1)) return null;
   if (!isWhole(quarter, 0, QUARTERS)) return null;
   if (pick === null && quarter > 0) return null;
   return { v: 1, seed, pick, quarter };

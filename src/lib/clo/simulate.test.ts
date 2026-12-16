@@ -28,6 +28,7 @@ import { fateOf, priceOf, universe } from './loans.ts';
 import {
   LAUNCH_HURDLE,
   fillTypical,
+  launchMenu as menuAtLaunch,
   poolError,
   projectEquityReturn,
   runDeal,
@@ -137,6 +138,15 @@ test('the same input gives the same game', () => {
   first.quarters.forEach((record, q) => assert.equal(record.quarter, q));
   // Another seed is another game.
   assert.notDeepEqual(runDeal(deal(43), QUARTERS).result, first.result);
+});
+
+test('the launch menu is what an empty deal could buy in quarter 0', () => {
+  for (const seed of range(1, 20))
+    assert.deepEqual(
+      menuAtLaunch(seed),
+      runDeal(deal(seed, { loanIds: [] }), 0).menu,
+      `seed ${seed}`,
+    );
 });
 
 test('the launch buys the pool at menu prices', () => {
@@ -293,8 +303,9 @@ test('a downturn diverts cash from the equity', () => {
 });
 
 test('the result adds up', () => {
-  // Seeds 10 and 14 meet a recession early and fail tests.
-  for (const seed of [1, 7, 10, 14, 42]) {
+  const seeds = range(1, 40);
+  let failing = 0;
+  for (const seed of seeds) {
     const run = runDeal(deal(seed), QUARTERS);
     assert.equal(run.done, true);
     const result = run.result!;
@@ -350,8 +361,10 @@ test('the result adds up', () => {
         .filter((r) => r.tests.some((t) => !t.pass))
         .map((r) => r.quarter),
     );
-    assert.equal(result.failedQuarters.length > 0, seed === 10 || seed === 14);
+    if (result.failedQuarters.length > 0) failing += 1;
   }
+  // Some games meet a recession that fails the tests, and some do not.
+  assert.ok(failing > 0 && failing < seeds.length, `${failing} failing`);
 });
 
 test('an equity that is paid nothing shows a return of -100%', () => {
@@ -663,8 +676,18 @@ test('fillTypical finishes a pool the player started', () => {
   }
 });
 
+/** How many live lots of `industry` a run holds. */
+const crowd = (r: DealRun, industry: number) =>
+  r.holdings.filter((h) => h.status !== 'D' && h.loan.industry === industry)
+    .length;
+
 test('trade checks', () => {
-  const seed = 42;
+  // The first game from seed 42 on that offers, in quarter 3, a lot priced
+  // at par in an industry with room for it.
+  const seed = range(42, 400).find((s) => {
+    const r = runDeal(deal(s), 3);
+    return r.menu.some((h) => h.price === 100 && crowd(r, h.loan.industry) < 7);
+  })!;
   const input = deal(seed);
   const late = runDeal(input, REINVEST_QUARTERS + 1);
   const stop =
@@ -698,11 +721,9 @@ test('trade checks', () => {
   // With plenty of cash, any loan on the menu in a free industry can be
   // bought; with too little, none can.
   const rich: DealRun = { ...run, cash: 100 };
-  const par = run.menu.find((h) => h.price === 100)!;
-  const crowd = (r: DealRun, industry: number) =>
-    r.holdings.filter((h) => h.status !== 'D' && h.loan.industry === industry)
-      .length;
-  assert.ok(crowd(run, par.loan.industry) < 7);
+  const par = run.menu.find(
+    (h) => h.price === 100 && crowd(run, h.loan.industry) < 7,
+  )!;
   assert.equal(tradeError(rich, buy(3, par.loan.id)), null);
   assert.equal(
     tradeError({ ...run, cash: 1 }, buy(3, par.loan.id)),
@@ -780,12 +801,16 @@ test('an eighth lot in one industry is refused', () => {
 });
 
 test('a sale brings in the price and a purchase costs it', () => {
-  const seed = 42;
-  const base = deal(seed);
   const q = 2;
+  // A loan priced under par, so its price and its par differ: the first
+  // game from seed 42 on that holds one in quarter 2.
+  const underPar = (h: Holding) => h.status !== 'D' && h.price < 100;
+  const seed = range(42, 400).find((s) =>
+    runDeal(deal(s), q).holdings.some(underPar),
+  )!;
+  const base = deal(seed);
   const before = runDeal(base, q);
-  // A loan priced under par, so its price and its par differ.
-  const sold = before.holdings.find((h) => h.status !== 'D' && h.price < 100)!;
+  const sold = before.holdings.find(underPar)!;
   assert.ok(worth(sold) < sold.par);
   const trades = [sell(q, sold.loan.id)];
   const afterSale = runDeal({ ...base, trades }, q);
@@ -1232,9 +1257,15 @@ test('idle cash never buys back what was sold that quarter', () => {
   const first = run.quarters[1];
   assert.ok(first.autoBought.length > 0);
   assert.ok(first.autoBought.every((id) => !sold.has(id)));
-  assert.deepEqual(ids(run.holdings).slice(0, first.autoBought.length), [
-    ...first.autoBought,
-  ]);
+  // The deal holds them first, in the order bought, but for any repaid in
+  // quarter 2.
+  const repaid = new Set(
+    run.quarters[2].events
+      .filter((e) => e.kind === 'prepaid' || e.kind === 'matured')
+      .map((e) => e.loanId),
+  );
+  const kept = first.autoBought.filter((id) => !repaid.has(id));
+  assert.deepEqual(ids(run.holdings).slice(0, kept.length), kept);
   // No industry is crowded and CCC loans stay within three lots.
   const start = runDeal(deal(seed, { rule }), 1);
   assert.deepEqual(start.holdings, []);

@@ -28,8 +28,22 @@ const SEED = 42;
 /** The largest seed: `hashSeed` keeps only 32 bits. */
 const MAX_SEED = 2 ** 32 - 1;
 const loans = universe(SEED);
-/** The loans on the menu at launch. */
-const menu = loans.filter((loan) => loan.issued === 0);
+/** The loans on a game's menu at launch. */
+const launchLoans = (seed: number) =>
+  universe(seed).filter((loan) => loan.issued === 0);
+const menu = launchLoans(SEED);
+/**
+ * The first game from SEED on whose launch menu offers eight loans of one
+ * industry, so that a pool can hold one more than the limit.
+ */
+const CROWD_SEED = Array.from({ length: 1000 }, (_, i) => SEED + i).find(
+  (seed) => {
+    const offered = launchLoans(seed);
+    return INDUSTRIES.some(
+      (_, i) => offered.filter((loan) => loan.industry === i).length >= 8,
+    );
+  },
+)!;
 const pool = fillTypical(SEED, []);
 /** A loan that came to market in quarter 3, so no starting pool holds it. */
 const later = loans.find((loan) => loan.issued === 3)!.id;
@@ -62,13 +76,19 @@ const invested: InvestorSave = { v: 1, seed: SEED, pick: 2, quarter: 7 };
  * hold, and at most seven in every other.
  */
 function crowdedPool(): string[] {
+  const menu = launchLoans(CROWD_SEED);
   const offered = INDUSTRIES.map(
     (_, i) => menu.filter((loan) => loan.industry === i).length,
   );
   const busiest = offered.indexOf(Math.max(...offered));
+  // The busiest industry's loans first, so that eight of them get in.
+  const ordered = [
+    ...menu.filter((loan) => loan.industry === busiest),
+    ...menu.filter((loan) => loan.industry !== busiest),
+  ];
   const lots = INDUSTRIES.map(() => 0);
   const picked: string[] = [];
-  for (const loan of menu) {
+  for (const loan of ordered) {
     const most = loan.industry === busiest ? 8 : 7;
     if (picked.length === 50 || lots[loan.industry] >= most) continue;
     lots[loan.industry] += 1;
@@ -128,7 +148,7 @@ test('a pool still being built holds any 0 to 50 launch loans', () => {
     assert.deepEqual(parseManagerSave(save), save, `${n} loans`);
   }
   // It need not be able to launch yet.
-  const crowded = { ...building, loanIds: crowdedPool() };
+  const crowded = { ...building, seed: CROWD_SEED, loanIds: crowdedPool() };
   assert.deepEqual(parseManagerSave(crowded), crowded);
   // The fees may be anywhere in their ranges, the ends included.
   for (const seniorFee of [FEES.senior.min, FEES.senior.max])
@@ -265,14 +285,18 @@ test('a launched game must hold a pool that could launch', () => {
   // Eight loans in one industry.
   const crowded = crowdedPool();
   assert.equal(crowded.length, 50);
-  assert.match(poolError(SEED, crowded)!, /Too many loans/);
-  assert.equal(parseManagerSave({ ...atLaunch, loanIds: crowded }), null);
+  assert.match(poolError(CROWD_SEED, crowded)!, /Too many loans/);
+  assert.equal(
+    parseManagerSave({ ...atLaunch, seed: CROWD_SEED, loanIds: crowded }),
+    null,
+  );
 
   // Both pools are fine in a game that has not launched.
-  for (const loanIds of [short, crowded]) {
-    const save = { ...building, loanIds };
+  for (const save of [
+    { ...building, loanIds: short },
+    { ...building, seed: CROWD_SEED, loanIds: crowded },
+  ])
     assert.deepEqual(parseManagerSave(save), save);
-  }
 });
 
 test('a launched game must have fees that passed the launch test', () => {

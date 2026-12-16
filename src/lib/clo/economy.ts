@@ -6,6 +6,8 @@
 import { mulberry32 } from '../cases/random.ts';
 
 export type Rating = 'BB' | 'B' | 'CCC';
+/** The ratings, best first. */
+export const RATINGS: readonly Rating[] = ['BB', 'B', 'CCC'];
 /** A loan's rating, or D once it has defaulted. */
 export type Status = Rating | 'D';
 export type EconomyState = 'normal' | 'recession';
