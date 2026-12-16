@@ -6,10 +6,14 @@ import {
   CCC_LIMIT,
   EQUITY,
   FEES,
+  LAUNCH_SPREADS,
   LOT,
   MANAGER_STAKE,
+  NON_CALL,
   NOTES,
   POOL,
+  REFI_COST,
+  RESET_COST,
   SOFR,
   irr,
   ocNumerator,
@@ -19,6 +23,7 @@ import {
 import type { QuarterPayments } from './deal.ts';
 import {
   INDUSTRIES,
+  LONGEST,
   QUARTERS,
   RECOVERY,
   REINVEST_QUARTERS,
@@ -27,6 +32,7 @@ import {
 import { fateOf, priceOf, universe } from './loans.ts';
 import {
   LAUNCH_HURDLE,
+  endOf,
   fillTypical,
   launchMenu as menuAtLaunch,
   poolError,
@@ -37,6 +43,7 @@ import {
 import type {
   DealInput,
   DealRun,
+  EquityAction,
   Holding,
   ManagerRule,
   QuarterRecord,
@@ -62,6 +69,7 @@ const deal = (seed: number, over: Partial<DealInput> = {}): DealInput => ({
 /** Every dollar of interest paid out, by where it went. */
 const paidOut = (p: QuarterPayments) =>
   p.seniorFee +
+  p.expenses +
   sum(p.noteInterest) +
   p.diverted +
   p.subFee +
@@ -1275,4 +1283,326 @@ test('idle cash never buys back what was sold that quarter', () => {
   for (const i of INDUSTRIES.keys())
     assert.ok(boughtLots.filter((h) => h.loan.industry === i).length <= 7);
   assert.ok(boughtLots.filter((h) => h.status === 'CCC').length <= 3);
+});
+
+// The equity's decisions: call, refinance, reset.
+
+const KINDS = ['call', 'refinance', 'reset'] as const;
+const decide = (seed: number, ...actions: EquityAction[]): DealInput =>
+  deal(seed, { actions });
+
+/**
+ * The first game from seed 42 on, and in it the first quarter from the end
+ * of the non-call period, where `found` holds for the typical deal run to
+ * that quarter.
+ */
+function findGame(found: (run: DealRun) => boolean) {
+  for (const seed of range(42, 600))
+    for (let q = NON_CALL + 1; q < QUARTERS; q++) {
+      const run = runDeal(deal(seed), q);
+      if (found(run)) return { seed, q, run };
+    }
+  throw new Error('No game found');
+}
+
+test('endOf: a call ends the deal, a reset moves its end', () => {
+  assert.equal(endOf([]), 32);
+  assert.equal(endOf([{ quarter: 10, kind: 'refinance' }]), 32);
+  assert.equal(endOf([{ quarter: 12, kind: 'reset' }]), 44);
+  assert.equal(
+    endOf([
+      { quarter: 12, kind: 'reset' },
+      { quarter: 30, kind: 'call' },
+    ]),
+    30,
+  );
+});
+
+test('nothing can be decided in the non-call period', () => {
+  const seed = 42;
+  for (let q = 0; q <= NON_CALL; q++) {
+    const { options } = runDeal(deal(seed), q);
+    for (const kind of KINDS)
+      assert.equal(
+        options![kind].refusal,
+        'Not before quarter 9: the 8 quarters after launch are the non-call period.',
+        `${kind} in quarter ${q}`,
+      );
+  }
+  // A decision listed there is skipped.
+  const plain = runDeal(deal(seed), QUARTERS);
+  KINDS.forEach((kind, i) =>
+    assert.deepEqual(
+      runDeal(decide(seed, { quarter: 5 + i, kind }), QUARTERS),
+      plain,
+    ),
+  );
+});
+
+test('a call sells every loan, repays the notes and ends the deal', () => {
+  const {
+    seed,
+    q,
+    run: before,
+  } = findGame(
+    (r) => r.quarter <= REINVEST_QUARTERS && r.options!.call.refusal === null,
+  );
+  const call = before.options!.call;
+  assert.ok(call.proceeds >= call.owed);
+  assert.ok(near(call.toEquity + call.incentiveFee, call.proceeds - call.owed));
+
+  const run = runDeal(decide(seed, { quarter: q, kind: 'call' }), LONGEST);
+  assert.equal(run.done, true);
+  assert.equal(run.end, q);
+  assert.equal(run.quarters.length, q + 1);
+  assert.equal(run.options, null);
+  const last = run.quarters[q];
+  assert.equal(last.action, 'call');
+  assert.deepEqual(last.balances, [0, 0, 0, 0, 0]);
+  assert.equal(last.poolPar, 0);
+  assert.equal(last.cash, 0);
+  assert.ok(near(last.principal.toNotes, call.owed));
+  assert.ok(near(last.principal.toEquity, call.toEquity));
+  assert.ok(
+    near(run.result!.equityCash[q], last.payments.toEquity + call.toEquity),
+  );
+
+  // Everything up to the decision is as in the deal left alone.
+  const plain = runDeal(deal(seed), QUARTERS);
+  assert.deepEqual(run.quarters.slice(0, q), plain.quarters.slice(0, q));
+  assert.deepEqual(last.payments, plain.quarters[q].payments);
+});
+
+test('a call that would not repay the notes is refused', () => {
+  const { seed, q, run } = findGame((r) =>
+    /a call must repay them in full/.test(r.options!.call.refusal ?? ''),
+  );
+  const call = run.options!.call;
+  assert.ok(call.proceeds < call.owed);
+  assert.match(
+    call.refusal!,
+    /^The loans and the cash would bring in \$\d+\.\d million, less than the \$\d+\.\d million the notes are owed: a call must repay them in full\.$/,
+  );
+  assert.deepEqual(
+    runDeal(decide(seed, { quarter: q, kind: 'call' }), QUARTERS),
+    runDeal(deal(seed), QUARTERS),
+  );
+});
+
+test('a refinancing reprices only the classes the market lends to for less', () => {
+  const {
+    seed,
+    q,
+    run: before,
+  } = findGame((r) => r.options!.refinance.refusal === null);
+  const refi = before.options!.refinance;
+  const { market, balances } = before.quarters[q];
+  assert.ok(refi.classes.length > 0);
+  NOTES.forEach((note, i) => {
+    if (refi.classes.includes(i)) {
+      assert.ok(market[i] < note.spread);
+      assert.equal(refi.spreads[i], market[i]);
+    } else assert.equal(refi.spreads[i], note.spread);
+  });
+  const refinanced = sum(refi.classes.map((i) => balances[i]));
+  assert.ok(near(refi.cost, REFI_COST * refinanced));
+  assert.ok(
+    near(
+      refi.saving,
+      sum(
+        refi.classes.map((i) => balances[i] * (LAUNCH_SPREADS[i] - market[i])),
+      ),
+    ),
+  );
+
+  const actions: EquityAction[] = [{ quarter: q, kind: 'refinance' }];
+  const run = runDeal(decide(seed, ...actions), q + 1);
+  // The quarter of the decision still pays the old spreads.
+  assert.equal(run.quarters[q].action, 'refinance');
+  assert.deepEqual(run.quarters[q].spreads, [...LAUNCH_SPREADS]);
+  // The next quarter pays the new spreads, and the cost.
+  const next = run.quarters[q + 1];
+  assert.deepEqual(next.spreads, refi.spreads);
+  assert.ok(near(next.payments.expenses, refi.cost));
+  NOTES.forEach((_, i) =>
+    assert.ok(
+      near(
+        next.payments.noteInterest[i] + next.payments.deferred[i],
+        (run.quarters[q].balances[i] * (SOFR + refi.spreads[i])) / 4,
+      ),
+    ),
+  );
+  assert.ok(near(paidOut(next.payments), next.payments.interest));
+  assert.deepEqual(
+    run.quarters.slice(0, q),
+    runDeal(deal(seed), q).quarters.slice(0, q),
+  );
+  // From the decision on, the run says what the notes will pay.
+  assert.deepEqual(before.spreads, [...LAUNCH_SPREADS]);
+  assert.deepEqual(runDeal(decide(seed, ...actions), q).spreads, refi.spreads);
+  // One decision a quarter.
+  const after = runDeal(decide(seed, ...actions), q).options!;
+  for (const kind of KINDS)
+    assert.equal(
+      after[kind].refusal,
+      "This quarter's decision is made: the next can come next quarter.",
+    );
+  assert.deepEqual(
+    runDeal(decide(seed, ...actions, { quarter: q, kind: 'call' }), LONGEST)
+      .end,
+    QUARTERS,
+  );
+});
+
+test('notes are refinanced or reset only while every test passes', () => {
+  const { run } = findGame((r) =>
+    r.quarters[r.quarter].tests.some((t) => !t.pass),
+  );
+  assert.match(run.options!.refinance.refusal!, /^A coverage test failed/);
+  assert.match(run.options!.reset.refusal!, /^A coverage test failed/);
+});
+
+test('a reset reprices every class and gives the deal a new reinvestment period and life', () => {
+  // A reset after reinvestment has ended, so that reinvestment restarts.
+  const {
+    seed,
+    q,
+    run: before,
+  } = findGame(
+    (r) => r.quarter > REINVEST_QUARTERS && r.options!.reset.refusal === null,
+  );
+  const reset = before.options!.reset;
+  assert.deepEqual(reset.spreads, before.quarters[q].market);
+  assert.equal(reset.reinvestEnd, q + REINVEST_QUARTERS);
+  assert.equal(reset.end, q + QUARTERS);
+  assert.ok(near(reset.cost, RESET_COST * sum(before.quarters[q].balances)));
+
+  const actions: EquityAction[] = [{ quarter: q, kind: 'reset' }];
+  const run = runDeal(decide(seed, ...actions), LONGEST);
+  assert.equal(run.done, true);
+  assert.equal(run.end, q + QUARTERS);
+  assert.equal(run.end, endOf(actions));
+  assert.equal(run.reinvestEnd, q + REINVEST_QUARTERS);
+  assert.equal(run.quarters.length, q + QUARTERS + 1);
+  assert.equal(run.result!.equityCash.length, q + QUARTERS + 1);
+
+  const next = run.quarters[q + 1];
+  assert.deepEqual(next.spreads, reset.spreads);
+  assert.ok(near(next.payments.expenses, reset.cost));
+  // Reinvesting again: no principal goes out, and the idle cash buys loans
+  // that came to market after quarter 16.
+  for (let k = q + 1; k <= q + REINVEST_QUARTERS; k++)
+    assert.deepEqual(run.quarters[k].principal, {
+      toNotes: 0,
+      toEquity: 0,
+      incentiveFee: 0,
+    });
+  const issued = new Map(universe(seed).map((l) => [l.id, l.issued]));
+  const bought = run.quarters
+    .slice(q + 1, q + REINVEST_QUARTERS + 1)
+    .flatMap((r) => r.autoBought);
+  assert.ok(bought.some((id) => issued.get(id)! > REINVEST_QUARTERS));
+  // A manager may trade then too.
+  const during = runDeal(decide(seed, ...actions), q + 2);
+  assert.equal(during.reinvestEnd, q + REINVEST_QUARTERS);
+  assert.ok(
+    !/^Trading stops/.test(
+      tradeError(during, buy(q + 2, during.menu[0].loan.id)) ?? '',
+    ),
+  );
+
+  // A new non-call period, and no second reset.
+  for (const k of [q + 1, q + NON_CALL])
+    for (const kind of KINDS)
+      assert.equal(
+        runDeal(decide(seed, ...actions), k).options![kind].refusal,
+        `Not before quarter ${q + NON_CALL + 1}: the 8 quarters after the reset are the non-call period.`,
+        `${kind} in quarter ${k}`,
+      );
+  assert.doesNotMatch(
+    runDeal(decide(seed, ...actions), q + NON_CALL + 1).options!.call.refusal ??
+      '',
+    /non-call/,
+  );
+  assert.equal(
+    runDeal(decide(seed, ...actions), q + NON_CALL + 1).options!.reset.refusal,
+    'The deal has already been reset once.',
+  );
+  // A quarter already played does not change as the game moves on.
+  for (const k of [q, q + 1, q + 20, LONGEST])
+    assert.deepEqual(
+      runDeal(decide(seed, ...actions), k).quarters,
+      run.quarters.slice(0, k + 1),
+    );
+});
+
+test("a call after reinvestment adds the sale to that quarter's principal", () => {
+  // A quarter that already repaid notes from principal before the call.
+  const {
+    seed,
+    q,
+    run: before,
+  } = findGame(
+    (r) =>
+      r.quarter > REINVEST_QUARTERS &&
+      r.quarters[r.quarter].principal.toNotes > 0 &&
+      r.options!.call.refusal === null,
+  );
+  const call = before.options!.call;
+  const plain = before.quarters[q].principal;
+  const run = runDeal(decide(seed, { quarter: q, kind: 'call' }), LONGEST);
+  const last = run.quarters[q];
+  assert.equal(run.end, q);
+  assert.ok(near(last.principal.toNotes, plain.toNotes + call.owed));
+  assert.ok(near(last.principal.toEquity, plain.toEquity + call.toEquity));
+  assert.ok(
+    near(last.principal.incentiveFee, plain.incentiveFee + call.incentiveFee),
+  );
+  assert.deepEqual(last.balances, [0, 0, 0, 0, 0]);
+});
+
+test('a reset in quarter 31 runs the deal to the longest it can go', () => {
+  const { seed } = findGame(
+    (r) => r.quarter === QUARTERS - 1 && r.options!.reset.refusal === null,
+  );
+  const run = runDeal(
+    decide(seed, { quarter: QUARTERS - 1, kind: 'reset' }),
+    LONGEST,
+  );
+  assert.equal(run.end, LONGEST);
+  assert.equal(run.reinvestEnd, LONGEST - REINVEST_QUARTERS);
+  assert.equal(run.quarters.length, LONGEST + 1);
+  assert.equal(run.done, true);
+});
+
+test('a decision listed for the last quarter is skipped: the deal ends then', () => {
+  const seed = 42;
+  const plain = runDeal(deal(seed), QUARTERS);
+  for (const kind of KINDS)
+    assert.deepEqual(
+      runDeal(decide(seed, { quarter: QUARTERS, kind }), LONGEST),
+      plain,
+    );
+});
+
+test('nothing is refinanced or reset once every note is repaid', () => {
+  // The first game from seed 1 on whose notes are all repaid before quarter 32.
+  for (const seed of range(1, 1000)) {
+    const run = runDeal(deal(seed), QUARTERS - 1);
+    const q = run.quarters.findIndex(
+      (r) => r.quarter > NON_CALL && sum(r.balances) === 0,
+    );
+    if (q < 0) continue;
+    const { options } = runDeal(deal(seed), q);
+    assert.equal(options!.refinance.refusal, 'Every note is repaid.');
+    assert.equal(
+      options!.reset.refusal,
+      'Every note is repaid, so there is nothing to reset.',
+    );
+    // The equity can still sell the loans and end the deal.
+    assert.equal(options!.call.refusal, null);
+    assert.ok(near(options!.call.owed, 0));
+    return;
+  }
+  assert.fail('No game repays every note early');
 });

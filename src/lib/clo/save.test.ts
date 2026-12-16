@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FEES } from './deal.ts';
+import { FEES, NON_CALL } from './deal.ts';
 import { INDUSTRIES, QUARTERS, REINVEST_QUARTERS } from './economy.ts';
 import { universe } from './loans.ts';
 import { readyMade } from './managers.ts';
@@ -13,7 +13,7 @@ import {
   projectEquityReturn,
   runDeal,
 } from './simulate.ts';
-import type { Trade } from './simulate.ts';
+import type { EquityAction, Trade } from './simulate.ts';
 import {
   INVESTOR_KEY,
   MANAGER_KEY,
@@ -25,6 +25,8 @@ import {
 import type { InvestorSave, ManagerSave } from './save.ts';
 
 const SEED = 42;
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
 /** The largest seed: `hashSeed` keeps only 32 bits. */
 const MAX_SEED = 2 ** 32 - 1;
 const loans = universe(SEED);
@@ -69,7 +71,13 @@ const building: ManagerSave = { ...atLaunch, launched: false };
 /** A game just begun, with nothing picked: valid whatever the seed. */
 const fresh = (seed: unknown) => ({ ...building, seed, loanIds: [] });
 /** An investor seven quarters into holding the third ready-made CLO. */
-const invested: InvestorSave = { v: 1, seed: SEED, pick: 2, quarter: 7 };
+const invested: InvestorSave = {
+  v: 2,
+  seed: SEED,
+  pick: 2,
+  quarter: 7,
+  actions: [],
+};
 
 /**
  * Fifty launch loans with eight in one industry, one more than a pool may
@@ -262,7 +270,7 @@ test('manager saves that are rejected', () => {
 test('a seed is a whole number from 0 to 2^32 - 1', () => {
   for (const seed of [0, 1, SEED, 2 ** 31, MAX_SEED]) {
     assert.deepEqual(parseManagerSave(fresh(seed)), fresh(seed), `${seed}`);
-    const investor = { v: 1, seed, pick: null, quarter: 0 };
+    const investor = { v: 2, seed, pick: null, quarter: 0, actions: [] };
     assert.deepEqual(parseInvestorSave(investor), investor, `${seed}`);
   }
 });
@@ -383,7 +391,13 @@ test('investor saves', () => {
     parseInvestorSave(JSON.parse(JSON.stringify(invested))),
     invested,
   );
-  const choosing: InvestorSave = { v: 1, seed: SEED, pick: null, quarter: 0 };
+  const choosing: InvestorSave = {
+    v: 2,
+    seed: SEED,
+    pick: null,
+    quarter: 0,
+    actions: [],
+  };
   assert.deepEqual(parseInvestorSave(choosing), choosing);
   assert.deepEqual(
     parseInvestorSave(JSON.parse(JSON.stringify(choosing))),
@@ -410,7 +424,7 @@ test('investor saves', () => {
     ['an array holding a save', [invested]],
     ['an empty object', {}],
     ['a manager save', good],
-    ['v: 2', { ...invested, v: 2 }],
+    ['v: 3', { ...invested, v: 3 }],
     ['v: missing', noVersion],
     ['seed: negative', { ...invested, seed: -1 }],
     ['seed: a fraction', { ...invested, seed: 0.5 }],
@@ -429,7 +443,9 @@ test('investor saves', () => {
     ['quarter: 33', { ...invested, quarter: QUARTERS + 1 }],
     ['quarter: a fraction', { ...invested, quarter: 0.5 }],
     ['quarter: text', { ...invested, quarter: '7' }],
-    ['quarter: missing', { v: 1, seed: SEED, pick: 2 }],
+    ['quarter: missing', { v: 2, seed: SEED, pick: 2, actions: [] }],
+    ['actions: missing', { v: 2, seed: SEED, pick: 2, quarter: 7 }],
+    ['actions: not a list', { ...invested, actions: {} }],
   ];
   for (const [why, raw] of bad) assert.equal(parseInvestorSave(raw), null, why);
 });
@@ -478,9 +494,148 @@ test('a new seed starts a game that saves and loads', () => {
     assert.ok(Number.isInteger(seed), `${seed}`);
     assert.ok(seed >= 0 && seed <= MAX_SEED, `${seed}`);
     assert.deepEqual(parseManagerSave(fresh(seed)), fresh(seed));
-    const investor = { v: 1, seed, pick: null, quarter: 0 };
+    const investor = { v: 2, seed, pick: null, quarter: 0, actions: [] };
     assert.deepEqual(parseInvestorSave(investor), investor);
   }
   // Fifty draws from 2^32 numbers are not all the same one.
   assert.ok(new Set(seeds).size > 1);
+});
+
+test('a save from before the equity could decide anything loads with no decisions', () => {
+  assert.deepEqual(
+    parseInvestorSave({ v: 1, seed: SEED, pick: 2, quarter: 7 }),
+    invested,
+  );
+  assert.deepEqual(
+    parseInvestorSave({ v: 1, seed: SEED, pick: null, quarter: 0 }),
+    { v: 2, seed: SEED, pick: null, quarter: 0, actions: [] },
+  );
+  assert.equal(
+    parseInvestorSave({ v: 1, seed: SEED, pick: 2, quarter: 33 }),
+    null,
+  );
+});
+
+test("investor saves keep the equity's decisions, as the deal carried them out", () => {
+  const pick = 1;
+  type Run = ReturnType<typeof runDeal>;
+  const wanted: Record<string, (run: Run) => boolean> = {
+    refi: (r) => r.options!.refinance.refusal === null,
+    reset: (r) => r.options!.reset.refusal === null,
+    call: (r) => r.options!.call.refusal === null,
+    refused: (r) => r.options!.refinance.refusal !== null,
+  };
+  // The first game from SEED on whose typical deal, after the non-call
+  // period, has a quarter for each case: the first such quarter of each.
+  let seed = SEED;
+  let at: Record<string, number> = {};
+  for (; seed < SEED + 200; seed++) {
+    const deal = { ...readyMade(seed)[pick].input, seed };
+    const runs = range(NON_CALL + 1, QUARTERS - 1).map((q) => runDeal(deal, q));
+    at = {};
+    for (const [name, holds] of Object.entries(wanted)) {
+      const run = runs.find(holds);
+      if (run) at[name] = run.quarter;
+    }
+    if (Object.keys(at).length === Object.keys(wanted).length) break;
+  }
+  const { refi, reset, call, refused } = at;
+  assert.ok(refi && reset && call && refused, 'no game has every case');
+  const save = (quarter: number, ...actions: EquityAction[]): InvestorSave => ({
+    v: 2,
+    seed,
+    pick,
+    quarter,
+    actions,
+  });
+
+  const good: InvestorSave[] = [
+    save(refi, { quarter: refi, kind: 'refinance' }),
+    save(refi + 3, { quarter: refi, kind: 'refinance' }),
+    save(reset + QUARTERS, { quarter: reset, kind: 'reset' }),
+    save(call, { quarter: call, kind: 'call' }),
+  ];
+  for (const s of good) {
+    assert.deepEqual(parseInvestorSave(s), s);
+    assert.deepEqual(parseInvestorSave(JSON.parse(JSON.stringify(s))), s);
+  }
+
+  const bad: [why: string, raw: unknown][] = [
+    [
+      'past the end of a reset deal',
+      save(reset + QUARTERS + 1, { quarter: reset, kind: 'reset' }),
+    ],
+    [
+      'past the quarter of a call',
+      save(call + 1, { quarter: call, kind: 'call' }),
+    ],
+    [
+      'in the non-call period',
+      save(20, { quarter: NON_CALL, kind: 'refinance' }),
+    ],
+    [
+      'after the quarter reached',
+      save(refi, { quarter: refi + 1, kind: 'refinance' }),
+    ],
+    ['an unknown kind', save(20, { quarter: 12, kind: 'sell' as 'call' })],
+    [
+      'a quarter that is not whole',
+      save(20, { quarter: 12.5, kind: 'refinance' }),
+    ],
+    [
+      'two in one quarter',
+      save(
+        20,
+        { quarter: 12, kind: 'refinance' },
+        { quarter: 12, kind: 'refinance' },
+      ),
+    ],
+    [
+      'out of order',
+      save(
+        20,
+        { quarter: 14, kind: 'refinance' },
+        { quarter: 12, kind: 'refinance' },
+      ),
+    ],
+    [
+      'a second reset',
+      save(30, { quarter: 10, kind: 'reset' }, { quarter: 20, kind: 'reset' }),
+    ],
+    [
+      'anything after a call',
+      save(
+        30,
+        { quarter: 10, kind: 'call' },
+        { quarter: 20, kind: 'refinance' },
+      ),
+    ],
+    [
+      'a decision the deal refused',
+      save(refused, { quarter: refused, kind: 'refinance' }),
+    ],
+    [
+      'a decision with nothing picked',
+      {
+        ...save(12, { quarter: 10, kind: 'refinance' }),
+        pick: null,
+        quarter: 0,
+      },
+    ],
+    ['a decision that is not an object', { ...save(12), actions: ['call'] }],
+    // The length is checked before any entry is read: reading one throws.
+    [
+      'too many decisions',
+      {
+        ...save(12),
+        actions: Array.from({ length: 64 }, () => ({
+          get quarter(): number {
+            throw new Error('An entry was read');
+          },
+          kind: 'refinance',
+        })),
+      },
+    ],
+  ];
+  for (const [why, raw] of bad) assert.equal(parseInvestorSave(raw), null, why);
 });

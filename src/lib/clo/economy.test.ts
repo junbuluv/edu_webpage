@@ -5,10 +5,12 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../cases/random.ts';
 import {
   INDUSTRIES,
+  LONGEST,
   QUARTERS,
   REINVEST_QUARTERS,
   drawEconomy,
   hashSeed,
+  noteMarket,
   stepRating,
 } from './economy.ts';
 import type { EconomyState, Rating, Status } from './economy.ts';
@@ -168,4 +170,43 @@ test('hashSeed gives a repeatable 32-bit number for a seed and a key', () => {
       seen.add(h);
     }
   assert.equal(seen.size, 800, 'no two of these seeds and keys collide');
+});
+
+test('a longer economy begins with the shorter one', () => {
+  // A deal that is reset runs past quarter 32; the quarters before stay put.
+  assert.equal(LONGEST, 63);
+  for (let seed = 1; seed <= 20; seed++) {
+    const short = drawEconomy(seed);
+    const long = drawEconomy(seed, LONGEST);
+    assert.equal(long.states.length, LONGEST + 1);
+    assert.deepEqual(long.states.slice(0, QUARTERS + 1), short.states);
+    assert.deepEqual(long.hit.slice(0, QUARTERS + 1), short.hit);
+    assert.deepEqual(
+      noteMarket(seed, long.states).slice(0, QUARTERS + 1),
+      noteMarket(seed, short.states),
+    );
+  }
+});
+
+test('the note market starts at the launch spreads and follows the economy', () => {
+  const normal: number[] = [];
+  const recession: number[] = [];
+  for (let seed = 1; seed <= 200; seed++) {
+    const { states } = drawEconomy(seed, LONGEST);
+    const path = noteMarket(seed, states);
+    assert.equal(path.length, states.length);
+    assert.equal(path[0], 1);
+    assert.deepEqual(noteMarket(seed, states), path);
+    // Past the first two years, once it has settled.
+    for (let q = 9; q <= LONGEST; q++)
+      (states[q] === 'normal' ? normal : recession).push(path[q]);
+  }
+  const median = (xs: number[]) =>
+    [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  // Calm years: half the quarters 8% to 18% under the launch spreads, as
+  // measured (median 0.87), and at least 10% under in most quarters.
+  assert.ok(median(normal) > 0.8 && median(normal) < 0.92);
+  assert.ok(normal.filter((m) => m <= 0.9).length > normal.length / 2);
+  // Recessions: much wider (median 1.43 as measured).
+  assert.ok(median(recession) > 1.3);
 });

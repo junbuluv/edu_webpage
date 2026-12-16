@@ -82,8 +82,29 @@ export function Figures({
   );
 }
 
-/** "New game", which asks before it erases the game on the page. */
-export function NewGame({ onConfirm }: { onConfirm: () => void }) {
+/**
+ * A button that asks before it acts, for a step that cannot be undone. The
+ * question replaces the button, and focus follows the buttons as they swap.
+ */
+export function ConfirmButton({
+  label,
+  question,
+  yes,
+  no,
+  onConfirm,
+  className = secondary,
+  danger = false,
+}: {
+  label: string;
+  question: string;
+  yes: string;
+  no: string;
+  onConfirm: () => void;
+  /** The classes of the first button. */
+  className?: string;
+  /** Whether the step erases something, which colors the "yes" red. */
+  danger?: boolean;
+}) {
   const [asking, setAsking] = useState(false);
   const start = useRef<HTMLButtonElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
@@ -102,23 +123,27 @@ export function NewGame({ onConfirm }: { onConfirm: () => void }) {
           clicked.current = true;
           setAsking(true);
         }}
-        className={secondary}
+        className={className}
       >
-        New game
+        {label}
       </button>
     );
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm">
-      Erase this game and start a new one?
+      {question}
       <button
         type="button"
         onClick={() => {
           setAsking(false);
           onConfirm();
         }}
-        className="rounded border border-red-300 bg-white px-2 py-1 text-red-700 hover:bg-red-50"
+        className={
+          danger
+            ? 'rounded border border-red-300 bg-white px-2 py-1 text-red-700 hover:bg-red-50'
+            : 'rounded bg-accent px-2 py-1 font-medium text-white hover:bg-accent-strong'
+        }
       >
-        Yes, new game
+        {yes}
       </button>
       <button
         ref={keep}
@@ -126,8 +151,22 @@ export function NewGame({ onConfirm }: { onConfirm: () => void }) {
         onClick={() => setAsking(false)}
         className={small}
       >
-        Keep this game
+        {no}
       </button>
     </p>
+  );
+}
+
+/** "New game", which asks before it erases the game on the page. */
+export function NewGame({ onConfirm }: { onConfirm: () => void }) {
+  return (
+    <ConfirmButton
+      label="New game"
+      question="Erase this game and start a new one?"
+      yes="Yes, new game"
+      no="Keep this game"
+      onConfirm={onConfirm}
+      danger
+    />
   );
 }

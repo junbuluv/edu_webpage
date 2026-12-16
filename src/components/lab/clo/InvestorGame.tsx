@@ -22,9 +22,9 @@ import {
 } from '@lib/clo/deal';
 import {
   INDUSTRIES,
+  LONGEST,
   QUARTERS,
   RATINGS,
-  REINVEST_QUARTERS,
   type Rating,
 } from '@lib/clo/economy';
 import { universe } from '@lib/clo/loans';
@@ -36,12 +36,16 @@ import {
   type InvestorSave,
 } from '@lib/clo/save';
 import {
+  endOf,
   projectEquityReturn,
   runDeal,
   type DealResult,
+  type DealRun,
+  type EquityAction,
   type QuarterRecord,
 } from '@lib/clo/simulate';
 import { pluralize } from '@lib/text/plural';
+import EquityDecisions, { decisionsText } from './EquityDecisions';
 import { cutPercent, money, percent, returnText } from './format';
 import QuarterReport from './QuarterReport';
 import { useSavedGame } from './useSavedGame';
@@ -58,9 +62,11 @@ import {
 } from './ui';
 
 // "Play the equity investor": compare five ready-made CLOs, buy the equity
-// of one at launch, hold it through the deal's 32 quarters, then see how
-// all five did in the same economy. Only the seed, the pick and the quarter
-// reached are kept, in this browser; the deals are replayed from the seed.
+// of one at launch, hold it quarter by quarter (calling, refinancing or
+// resetting the deal when the student decides to), then see how all five
+// did in the same economy, and how the student's CLO would have done with
+// no decisions. Only the seed, the pick, the quarter reached and the
+// decisions are kept, in this browser; the deals are replayed from them.
 
 /** One line color for each of the five CLOs, in the order of the cards. */
 const SERIES = [
@@ -78,8 +84,9 @@ const PLACES = [
   'the fourth highest',
   'the lowest',
 ];
-/** The chart marks the end of each year. */
-const YEAR_ENDS = Array.from({ length: QUARTERS / 4 + 1 }, (_, i) => i * 4);
+/** The chart marks the end of each year, up to quarter `last`. */
+const yearEnds = (last: number) =>
+  Array.from({ length: Math.floor(last / 4) + 1 }, (_, i) => i * 4);
 
 /** A ready-made CLO as its card shows it. */
 interface Offer {
@@ -94,17 +101,18 @@ interface Offer {
   projected: number;
 }
 
-/** A ready-made CLO run to the end of quarter 32. */
+/** A CLO run to its end. */
 interface Ended {
   quarters: QuarterRecord[];
   result: DealResult;
 }
 
 const freshGame = (): InvestorSave => ({
-  v: 1,
+  v: 2,
   seed: newSeed(),
   pick: null,
   quarter: 0,
+  actions: [],
 });
 
 /** A saved game at a quarter this page can show: a deal is held from 1. */
@@ -135,7 +143,18 @@ function gameOf(seed: number) {
   return { offers, nameOf: (id: string) => loans.get(id)?.name ?? id };
 }
 
-/** All five deals run to the end, in the one economy the seed draws. */
+/** The pick's deal with the student's decisions, run to `quarter`. */
+const heldRun = (save: InvestorSave, offers: Offer[], quarter: number) =>
+  runDeal(
+    {
+      ...offers[save.pick ?? 0].deal.input,
+      seed: save.seed,
+      actions: save.actions,
+    },
+    quarter,
+  );
+
+/** All five deals run to the end with no decisions, in the one economy the seed draws. */
 function runAll(seed: number, offers: Offer[]): Ended[] | null {
   const ended: Ended[] = [];
   for (const { deal } of offers) {
@@ -234,20 +253,25 @@ function Choose({
 
 function Hold({
   offer,
-  records,
+  run,
+  actions,
   nameOf,
   heading,
   onAdvance,
+  onDecide,
 }: {
   offer: Offer;
   /** The chosen deal from the launch to the quarter reached, and no later. */
-  records: QuarterRecord[];
+  run: DealRun;
+  actions: EquityAction[];
   nameOf: (loanId: string) => string;
   heading: HeadingRef;
   onAdvance: (quarters: number, e: MouseEvent) => void;
+  onDecide: (kind: EquityAction['kind'], e?: MouseEvent) => void;
 }) {
   const { deal } = offer;
-  const q = records.length - 1;
+  const records = run.quarters;
+  const q = run.quarter;
   const record = records[q];
   const interest = record.payments.toEquity;
   const principal = record.principal.toEquity;
@@ -260,7 +284,7 @@ function Hold({
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-white p-4">
         <div className="mr-auto" aria-live="polite">
           <h2 ref={heading} tabIndex={-1} className={stageHeading}>
-            Quarter {q} of {QUARTERS}
+            Quarter {q} of {run.end}
           </h2>
           <p className="mt-1 max-w-measure text-pretty text-sm">
             The economy:{' '}
@@ -294,7 +318,7 @@ function Hold({
         </button>
         <button
           type="button"
-          onClick={(e) => onAdvance(QUARTERS, e)}
+          onClick={(e) => onAdvance(LONGEST, e)}
           className={secondary}
         >
           Skip to the end
@@ -308,9 +332,9 @@ function Hold({
         <p className={`mt-1 ${note}`}>
           {deal.style} Senior fee {feeText(deal.input.seniorFee)}, subordinated
           fee {feeText(deal.input.subFee)}.{' '}
-          {q <= REINVEST_QUARTERS
-            ? `Through quarter ${REINVEST_QUARTERS} the cash from loans that repay buys new loans.`
-            : `Since quarter ${REINVEST_QUARTERS + 1} the cash from loans that repay retires the notes from AAA down. In quarter ${QUARTERS} the loans still held are sold and the deal ends.`}
+          {q <= run.reinvestEnd
+            ? `Through quarter ${run.reinvestEnd} the cash from loans that repay buys new loans.`
+            : `Since quarter ${run.reinvestEnd + 1} the cash from loans that repay retires the notes from AAA down. In quarter ${run.end} the loans still held are sold and the deal ends.`}
         </p>
         <Figures
           items={[
@@ -348,6 +372,8 @@ function Hold({
         </p>
       </section>
 
+      <EquityDecisions run={run} actions={actions} onDecide={onDecide} />
+
       <section aria-labelledby="clo-payments">
         <h3 id="clo-payments" className="text-lg font-semibold">
           Payments and tests
@@ -371,33 +397,48 @@ function Hold({
 function Results({
   offers,
   ended,
+  mine: held,
+  actions,
   pick,
   heading,
 }: {
   offers: Offer[];
+  /** The five CLOs run with no decisions. */
   ended: Ended[];
+  /** The pick run with the student's decisions. */
+  mine: Ended;
+  actions: EquityAction[];
   pick: number;
   heading: HeadingRef;
 }) {
+  // The five CLOs as they ended: the pick with the student's decisions.
+  const runs = ended.map((e, i) => (i === pick ? held : e));
+  const decided = actions.length > 0;
+  /** The pick with no decisions, shown when the student made any. */
+  const alone = ended[pick];
+  const last = Math.max(...runs.map((r) => r.result.equityCash.length - 1));
+  const endQuarter = held.result.equityCash.length - 1;
   // Cash paid to each equity from the launch to the end of each quarter.
   const chart = useMemo(() => {
-    const paid = ended.map(() => 0);
-    return Array.from({ length: QUARTERS + 1 }, (_, q) => {
+    const lines = decided ? [...runs, alone] : runs;
+    const paid = lines.map(() => 0);
+    return Array.from({ length: last + 1 }, (_, q) => {
       const point: Record<string, number> = { quarter: q };
-      ended.forEach(({ result }, i) => {
+      lines.forEach(({ result }, i) => {
         paid[i] += result.equityCash[q] ?? 0;
-        point[`clo${i}`] = paid[i];
+        // A line stops where its deal ended.
+        if (q < result.equityCash.length) point[`clo${i}`] = paid[i];
       });
       return point;
     });
-  }, [ended]);
+  }, [runs, alone, decided, last]);
 
   const rows = offers.map(({ deal, projected }, i) => ({
     i,
     deal,
     projected,
-    irr: ended[i].result.equityIrr,
-    cash: sum(ended[i].result.equityCash),
+    irr: runs[i].result.equityIrr,
+    cash: sum(runs[i].result.equityCash),
   }));
   const mine = rows[pick];
   // Returns that read the same on the page count as a tie.
@@ -415,10 +456,13 @@ function Results({
         ? 'tied for the lowest'
         : `tied for ${PLACES[higher]}`;
   const ranked = [...rows].sort((a, b) => b.irr - a.irr);
-  // One economy hit all five, so any deal's records tell its story.
-  const recessions = ended[pick].quarters.filter(
-    (r) => r.state === 'recession',
-  ).length;
+  // One economy hit all five over the 32 quarters they all could run; a
+  // deal that was reset ran on past them.
+  const inRecession = (records: QuarterRecord[]) =>
+    records.filter((r) => r.state === 'recession').length;
+  const recessions = inRecession(alone.quarters.slice(1, QUARTERS + 1));
+  const later = held.quarters.slice(QUARTERS + 1);
+  const laterRecessions = inRecession(later);
   const label = (r: (typeof rows)[number]) =>
     r.i === pick ? `${r.deal.manager} (your pick)` : r.deal.manager;
   const th = 'px-3 py-2 font-semibold';
@@ -436,21 +480,40 @@ function Results({
           How the five CLOs ended
         </h2>
         <p className="mt-2 max-w-measure text-pretty">
-          You bought the equity of {mine.deal.manager}. Its return was{' '}
+          You bought the equity of {mine.deal.manager}
+          {decided ? `, then ${decisionsText(actions)}` : ''}. Its return was{' '}
           <strong className="text-heading">{shown} a year</strong>, {place} of
           the five: the equity cost {money(EQUITY, 0)} and was paid{' '}
-          {money(mine.cash)} over the {QUARTERS / 4} years.
+          {money(mine.cash)} over {endQuarter} quarters.
         </p>
+        {decided ? (
+          <p className="mt-2 max-w-measure text-pretty">
+            With no decisions it would have returned{' '}
+            <strong className="text-heading">
+              {returnText(alone.result.equityIrr)} a year
+            </strong>
+            , paid {money(sum(alone.result.equityCash))} over {QUARTERS}{' '}
+            quarters.
+          </p>
+        ) : (
+          <p className={`mt-2 ${note}`}>
+            You made no decisions as the equity, so your CLO ran as its manager
+            set it up.
+          </p>
+        )}
         <p className={`mt-2 ${note}`}>
           {recessions === 0
-            ? `The economy stayed normal for all ${QUARTERS} quarters.`
-            : `The economy was in a recession in ${recessions} of the ${QUARTERS} quarters.`}{' '}
+            ? `The economy stayed normal for all ${QUARTERS} quarters of the deals.`
+            : `The economy was in a recession in ${recessions} of the ${QUARTERS} quarters of the deals.`}{' '}
           The same economy hit all five CLOs.
+          {later.length > 0 &&
+            ` Your CLO ran on to quarter ${endQuarter}, ${laterRecessions === 0 ? 'with no recession in those' : `with a recession in ${laterRecessions} of those`} ${later.length} quarters.`}
         </p>
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[40rem] border-collapse text-sm">
             <caption className="pb-2 text-left text-sm font-semibold text-heading">
               The equity of each CLO, highest return first
+              {decided ? ', yours with your decisions' : ''}
             </caption>
             <thead>
               <tr className="border-b border-slate-300 bg-slate-50">
@@ -490,6 +553,23 @@ function Results({
                   <td className={td}>{money(r.cash)}</td>
                 </tr>
               ))}
+              {decided && (
+                <tr className="border-b border-slate-200 text-ink-muted">
+                  <th scope="row" className="px-3 py-2 text-left font-normal">
+                    <span className="font-medium">
+                      Your CLO if you had done nothing
+                    </span>
+                    <span className="mt-0.5 block max-w-measure text-pretty text-xs">
+                      {mine.deal.manager}, with no call, refinancing or reset.
+                    </span>
+                  </th>
+                  <td className={td}>{cutPercent(mine.projected)}</td>
+                  <td className={`${td} font-semibold`}>
+                    {returnText(alone.result.equityIrr)}
+                  </td>
+                  <td className={td}>{money(sum(alone.result.equityCash))}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -507,8 +587,8 @@ function Results({
           Cash paid to each equity, added up quarter by quarter
         </h3>
         <ChartFrame
-          description="Cumulative cash paid to the equity of each of the five CLOs, by quarter."
-          summary={`Return a year on each equity: ${rows.map((r) => `${label(r)} ${returnText(r.irr)}`).join('; ')}.`}
+          description={`Cumulative cash paid to the equity of each of the five CLOs, by quarter${decided ? ', and to your CLO had you made no decisions' : ''}.`}
+          summary={`Return a year on each equity: ${rows.map((r) => `${label(r)} ${returnText(r.irr)}`).join('; ')}${decided ? `; your CLO with no decisions ${returnText(alone.result.equityIrr)}` : ''}.`}
         >
           <div className="mt-3 h-96">
             <ResponsiveContainer>
@@ -523,8 +603,8 @@ function Results({
                 <XAxis
                   dataKey="quarter"
                   type="number"
-                  domain={[0, QUARTERS]}
-                  ticks={YEAR_ENDS}
+                  domain={[0, last]}
+                  ticks={yearEnds(last)}
                   fontSize={12}
                   label={{
                     value: 'Quarter',
@@ -570,15 +650,31 @@ function Results({
                     isAnimationActive={false}
                   />
                 ))}
+                {decided && (
+                  <Line
+                    type="linear"
+                    dataKey={`clo${runs.length}`}
+                    name="Your CLO if you had done nothing"
+                    stroke={SERIES[pick]}
+                    strokeWidth={2}
+                    strokeDasharray="4 3"
+                    dot={false}
+                    isAnimationActive={false}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>
         </ChartFrame>
         <p className={`mt-2 ${note}`}>
-          The thick line is your pick. The dashed line is what the equity cost:
-          an equity whose line ends above it got back more than it paid. A line
-          that goes flat is an equity that was paid nothing in those quarters,
-          because a test failed or the interest ran out before it.
+          The thick line is your pick
+          {decided
+            ? ', and the thin dashed line of the same color is your pick had you made no decisions'
+            : ''}
+          . The dashed gray line is what the equity cost: an equity whose line
+          ends above it got back more than it paid. A line that goes flat is an
+          equity that was paid nothing in those quarters, because a test failed
+          or the interest ran out before it.
         </p>
       </section>
 
@@ -587,10 +683,12 @@ function Results({
           The last quarter of your CLO
         </h3>
         <p className={`mb-4 mt-1 ${note}`}>
-          In quarter {QUARTERS} the loans still held were sold at their prices.
+          {held.quarters[endQuarter].action === 'call'
+            ? `In quarter ${endQuarter} you called the deal: every loan was sold at its price.`
+            : `In quarter ${endQuarter} the loans still held were sold at their prices.`}{' '}
           That cash repaid the notes first, and the rest went to the equity.
         </p>
-        <QuarterReport record={ended[pick].quarters[QUARTERS]} />
+        <QuarterReport record={held.quarters[endQuarter]} />
       </section>
     </>
   );
@@ -604,7 +702,11 @@ export default function InvestorGame() {
       settled,
       fresh: freshGame,
       stageOf: (s) =>
-        s.pick === null ? 'choose' : s.quarter >= QUARTERS ? 'results' : 'hold',
+        s.pick === null
+          ? 'choose'
+          : s.quarter >= endOf(s.actions)
+            ? 'results'
+            : 'hold',
     });
 
   const seed = save?.seed;
@@ -613,12 +715,18 @@ export default function InvestorGame() {
     () => (seed === undefined ? null : gameOf(seed)),
     [seed],
   );
-  // The five deals are run once a game, when the equity is bought. Until
-  // the end the page shows one of them, and only up to the quarter reached.
+  // The five deals with no decisions are run once a game, when the equity
+  // is bought, for the results. Until the end the page shows only the
+  // pick, with the student's decisions, up to the quarter reached.
   const ended = useMemo(
     () =>
       game && seed !== undefined && bought ? runAll(seed, game.offers) : null,
     [game, seed, bought],
+  );
+  const held = useMemo(
+    () =>
+      game && save && bought ? heldRun(save, game.offers, save.quarter) : null,
+    [game, save, bought],
   );
 
   function buy(pick: number, e: MouseEvent) {
@@ -634,10 +742,28 @@ export default function InvestorGame() {
     // The second click of a double click would move one more quarter.
     if (stray(e) || e.detail > 1) return;
     change((now) => {
-      if (now.pick === null || now.quarter >= QUARTERS) return null;
-      const quarter = Math.min(now.quarter + quarters, QUARTERS);
-      if (quarter === QUARTERS) newStage();
+      const end = endOf(now.actions);
+      if (now.pick === null || now.quarter >= end) return null;
+      const quarter = Math.min(now.quarter + quarters, end);
+      if (quarter === end) newStage();
       return { ...now, quarter };
+    });
+  }
+
+  /** Call, refinance or reset at the end of the quarter reached. */
+  function decide(kind: EquityAction['kind'], e?: MouseEvent) {
+    // A second click before the page redraws would decide twice.
+    if (e && (stray(e) || e.detail > 1)) return;
+    change((now) => {
+      if (now.pick === null || !game) return null;
+      if (now.actions.some((a) => a.quarter === now.quarter)) return null;
+      const { options } = heldRun(now, game.offers, now.quarter);
+      if (!options || options[kind].refusal !== null) return null;
+      if (kind === 'call') newStage();
+      return {
+        ...now,
+        actions: [...now.actions, { quarter: now.quarter, kind }],
+      };
     });
   }
 
@@ -646,22 +772,26 @@ export default function InvestorGame() {
   const { pick } = save;
   return (
     <GameFrame storageOk={storageOk} seed={save.seed} onNewGame={newGame}>
-      {pick === null || !ended ? (
+      {pick === null || !ended || !held ? (
         <Choose offers={game.offers} heading={heading} onBuy={buy} />
-      ) : save.quarter >= QUARTERS ? (
+      ) : held.result ? (
         <Results
           offers={game.offers}
           ended={ended}
+          mine={{ quarters: held.quarters, result: held.result }}
+          actions={save.actions}
           pick={pick}
           heading={heading}
         />
       ) : (
         <Hold
           offer={game.offers[pick]}
-          records={ended[pick].quarters.slice(0, save.quarter + 1)}
+          run={held}
+          actions={save.actions}
           nameOf={game.nameOf}
           heading={heading}
           onAdvance={advance}
+          onDecide={decide}
         />
       )}
     </GameFrame>

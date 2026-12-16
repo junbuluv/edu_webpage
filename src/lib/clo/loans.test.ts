@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../cases/random.ts';
 import {
   INDUSTRIES,
+  LONGEST,
   MARKET_SPREAD,
   PREPAY,
   QUARTERS,
@@ -37,7 +38,8 @@ const B_LOAN: Loan = {
 test('universe has the stated mix', () => {
   for (const seed of [1, 2, 20261215]) {
     const loans = universe(seed);
-    assert.equal(loans.length, 90 + 16 * 8);
+    // 8 a quarter through quarter 47, the last a reset deal reinvests in.
+    assert.equal(loans.length, 90 + 47 * 8);
     assert.deepEqual(universe(seed), loans);
 
     const atLaunch = loans.filter((l) => l.issued === 0);
@@ -49,7 +51,7 @@ test('universe has the stated mix', () => {
     for (const l of atLaunch)
       assert.ok(l.maturity >= 12 && l.maturity <= 28, `${l.id} maturity`);
 
-    for (let q = 1; q <= 16; q++) {
+    for (let q = 1; q <= 47; q++) {
       const issued = loans.filter((l) => l.issued === q);
       assert.deepEqual(
         RATINGS.map((r) => count(issued, r)),
@@ -160,11 +162,11 @@ test('a fate holds one status per quarter and ends once', () => {
   let prepaid = 0;
   let matured = 0;
   for (let seed = 1; seed <= 40; seed++) {
-    const economy = drawEconomy(seed);
+    const economy = drawEconomy(seed, LONGEST);
     for (const loan of universe(seed)) {
       const fate = fateOf(seed, loan, economy);
       const { status } = fate;
-      assert.equal(status.length, QUARTERS + 1);
+      assert.equal(status.length, LONGEST + 1);
       for (let q = 0; q <= loan.issued; q++)
         assert.equal(status[q], loan.rating);
 
@@ -180,13 +182,13 @@ test('a fate holds one status per quarter and ends once', () => {
         assert.notEqual(status[fate.defaulted - 1], 'D');
       }
       // A rating moves at most one step a quarter until the loan ends.
-      for (let q = loan.issued + 1; q <= Math.min(end, QUARTERS); q++) {
+      for (let q = loan.issued + 1; q <= Math.min(end, LONGEST); q++) {
         const from = STATUSES.indexOf(status[q - 1]);
         const to = STATUSES.indexOf(status[q]);
         assert.ok(to === 3 || Math.abs(to - from) <= 1, `${loan.id} at ${q}`);
       }
       // After the end the last status repeats.
-      for (let q = end + 1; q <= QUARTERS; q++)
+      for (let q = end + 1; q <= LONGEST; q++)
         assert.equal(status[q], status[end]);
 
       if (fate.defaulted !== null) defaults++;
