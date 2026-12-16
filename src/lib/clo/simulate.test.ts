@@ -705,12 +705,12 @@ test('trade checks', () => {
   assert.equal(tradeError(rich, buy(3, par.loan.id)), null);
   assert.equal(
     tradeError({ ...run, cash: 1 }, buy(3, par.loan.id)),
-    'Not enough cash: this lot costs $10.0 million and you have $1.0 million.',
+    'Not enough cash: this lot costs $10.00 million and you have $1.00 million.',
   );
   // The cost is rounded up and the cash down, so the two never read alike.
   assert.equal(
-    tradeError({ ...run, cash: 9.97 }, buy(3, par.loan.id)),
-    'Not enough cash: this lot costs $10.0 million and you have $9.9 million.',
+    tradeError({ ...run, cash: 9.999 }, buy(3, par.loan.id)),
+    'Not enough cash: this lot costs $10.00 million and you have $9.99 million.',
   );
   assert.equal(tradeError({ ...run, cash: 10 }, buy(3, par.loan.id)), null);
 });

@@ -25,7 +25,7 @@ const millions = (amount: number) => `$${amount} million`;
     </h1>
     <p class="mt-3 max-w-measure text-ink-muted">
       You invest in the equity of a CLO: a company that owns {millions(POOL)} of leveraged
-      loans and pays for them with notes rated AAA down to BB plus {
+      loans and pays for them with notes rated AAA down to BB, plus {
         millions(EQUITY)
       } of equity. Five managers each launch one. You buy the equity of one at launch
       and hold it for the deal's eight years. The equity is paid last, after the manager's
@@ -52,9 +52,10 @@ const millions = (amount: number) => `$${amount} million`;
       </li>
       <li>
         The economy is random. Recessions come about once a decade and last
-        about a year and a half on average. You see the quarter you are in,
-        never the ones ahead. One economy hits all five CLOs, and at the end you
-        see how each did.
+        about a year and a half on average. Each recession hits three industries
+        harder than the rest, so a pool that lends across more industries
+        spreads that risk. You see the quarter you are in, never the ones ahead.
+        One economy hits all five CLOs, and at the end you see how each did.
       </li>
       <li>
         Every manager and company in the game is fictional. Your game is saved

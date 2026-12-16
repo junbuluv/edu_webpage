@@ -40,8 +40,18 @@ import {
   type Trade,
 } from '@lib/clo/simulate';
 import { pluralize } from '@lib/text/plural';
-import { money, percent } from './format';
+import { money, percent, returnText } from './format';
 import QuarterReport from './QuarterReport';
+import {
+  Figures,
+  NewGame,
+  note,
+  outline,
+  primary,
+  secondary,
+  small,
+  stageHeading,
+} from './ui';
 
 // "Play the CLO manager": build a pool of 50 loans, set two fees, launch if
 // equity buyers would expect 12% a year, trade through 16 quarters, then see
@@ -55,21 +65,6 @@ const POOL_LOTS = POOL / LOT;
 const FEE_STEP_BP = 5;
 const RATINGS: readonly Rating[] = ['BB', 'B', 'CCC'];
 const TRADE_LIMIT = `This game has reached its limit of ${MAX_TRADES.toLocaleString('en-US')} trades. You can still move through the quarters.`;
-
-const primary =
-  'rounded bg-accent px-3 py-1.5 text-sm font-medium text-white hover:bg-accent-strong disabled:opacity-50';
-const outline =
-  'rounded border border-accent bg-white px-3 py-1.5 text-sm font-medium text-accent hover:bg-accent/5 disabled:opacity-50';
-const secondary =
-  'rounded border border-slate-300 bg-white px-3 py-1.5 text-sm text-ink hover:border-accent disabled:opacity-50';
-const small =
-  'rounded border border-slate-300 bg-white px-2 py-1 text-sm text-ink hover:border-accent disabled:opacity-50';
-/** A heading that takes focus when the game moves to a new stage. */
-const stageHeading =
-  'rounded text-xl font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40';
-// `text-pretty` keeps a single word from being left alone on a last line;
-// these notes hold names and amounts, so their line breaks vary.
-const note = 'max-w-measure text-pretty text-sm text-ink-muted';
 
 type Change = (next: (now: ManagerSave) => ManagerSave | null) => void;
 type HeadingRef = RefObject<HTMLHeadingElement | null>;
@@ -160,12 +155,11 @@ function feeFromBp(bp: number, range: { min: number; max: number }): number {
 
 /** A projected return cut to one decimal, so 11.96% never reads as 12.0%. */
 const cutPercent = (rate: number) => percent(Math.floor(rate * 1000) / 1000);
-// Amounts in the trading panel are rounded the way the trade refusals
-// round them: a cost up, cash and sale proceeds down. So a lot that costs a
-// little more than the cash never reads as the same amount, and a lot is
-// quoted the same whether its purchase is refused or made.
-const down = (x: number) => Math.floor(Math.max(0, x) * 10 + 1e-6) / 10;
-const up = (x: number) => Math.ceil(x * 10 - 1e-6) / 10;
+/**
+ * An amount in the trading panel, to two decimals: the cash and what a
+ * trade brings in or costs, so a lot sold and bought back reads the same.
+ */
+const cents = (x: number) => money(x, 2);
 /** What a lot costs to buy, or brings in when sold. */
 const worth = (h: Holding) => (h.price * h.par) / 100;
 const signedMoney = (x: number) => {
@@ -247,27 +241,6 @@ function Filters({
         </select>
       </label>
     </>
-  );
-}
-
-function Figures({
-  items,
-}: {
-  items: [label: string, value: string, detail?: string][];
-}) {
-  return (
-    <dl className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {items.map(([label, value, detail]) => (
-        <div
-          key={label}
-          className="rounded-lg border border-slate-200 bg-white p-3"
-        >
-          <dt className="text-xs font-medium text-ink-muted">{label}</dt>
-          <dd className="mt-1 text-lg font-semibold tabular-nums">{value}</dd>
-          {detail && <dd className="text-xs text-ink-muted">{detail}</dd>}
-        </div>
-      ))}
-    </dl>
   );
 }
 
@@ -503,7 +476,10 @@ function Build({
                 type="button"
                 disabled={!inPool && full}
                 aria-label={`${inPool ? 'Remove' : 'Add'} ${h.loan.name}`}
-                onClick={() => toggle(h.loan.id)}
+                // The second click of a double click would undo the first.
+                onClick={(e) => {
+                  if (e.detail <= 1) toggle(h.loan.id);
+                }}
                 className={small}
               >
                 {inPool ? 'Remove' : 'Add'}
@@ -587,7 +563,9 @@ function Build({
             type="button"
             disabled={!ready}
             aria-describedby="clo-launch-status"
-            onClick={onLaunch}
+            onClick={(e) => {
+              if (e.detail <= 1) onLaunch();
+            }}
             className={primary}
           >
             Launch
@@ -669,7 +647,7 @@ function Run({
   const record = run.quarters[q];
   const last = q >= REINVEST_QUARTERS;
   const pool = describe(run.holdings);
-  const cash = money(down(run.cash));
+  const cash = cents(run.cash);
 
   // Rows keep their place for the whole quarter, so a second quick click
   // never lands on another loan. Each table starts from the deal as it stood
@@ -779,7 +757,13 @@ function Run({
             that repay retire the notes from AAA down, and at the end of year{' '}
             {QUARTERS / 4} the loans still held are sold at their prices.
           </p>
-          <button type="button" onClick={onFinish} className={primary}>
+          <button
+            type="button"
+            onClick={(e) => {
+              if (e.detail <= 1) onFinish();
+            }}
+            className={primary}
+          >
             Run the rest of the deal
           </button>
         </div>
@@ -810,9 +794,11 @@ function Run({
           Payments and tests
         </h3>
         <p className={`mb-4 mt-1 ${note}`}>
-          In the tests a loan counts at par, cash in full and a defaulted loan
-          at its expected recovery. CCC loans above {percent(CCC_LIMIT)} of the
-          pool count at their market price instead of par.
+          This quarter's payments are made and its tests run before you trade,
+          so trades you make now count from next quarter. In the tests a loan
+          counts at par, cash in full and a defaulted loan at its expected
+          recovery. CCC loans above {percent(CCC_LIMIT)} of the pool count at
+          their market price instead of par.
         </p>
         <QuarterReport record={record} />
       </section>
@@ -963,7 +949,7 @@ function Results({
         (r) => money(r.managerScore),
         true,
       ],
-      ["Equity investors' return a year", (r) => percent(r.equityIrr)],
+      ["Equity investors' return a year", (r) => returnText(r.equityIrr)],
       [
         'Quarters in which a test failed',
         (r) =>
@@ -982,7 +968,7 @@ function Results({
         <strong className="text-heading">{money(result.managerScore)}</strong>:
         your fees plus the gain or loss on the {money(MANAGER_STAKE, 0)} of
         equity you kept. The outside equity investors earned{' '}
-        {percent(result.equityIrr)} a year.
+        {returnText(result.equityIrr)} a year.
       </p>
       <p className={`mt-2 ${note}`}>
         {verdict}{' '}
@@ -1034,56 +1020,6 @@ function Results({
         so they may not add up exactly.
       </p>
     </section>
-  );
-}
-
-/** "New game", which asks before it erases the game on the page. */
-function NewGame({ onConfirm }: { onConfirm: () => void }) {
-  const [asking, setAsking] = useState(false);
-  const start = useRef<HTMLButtonElement>(null);
-  const keep = useRef<HTMLButtonElement>(null);
-  const clicked = useRef(false);
-  // Follow the buttons as they swap, but never take focus as the page loads.
-  useEffect(() => {
-    if (clicked.current) (asking ? keep : start).current?.focus();
-  }, [asking]);
-
-  if (!asking)
-    return (
-      <button
-        ref={start}
-        type="button"
-        onClick={() => {
-          clicked.current = true;
-          setAsking(true);
-        }}
-        className={secondary}
-      >
-        New game
-      </button>
-    );
-  return (
-    <p className="flex flex-wrap items-center gap-2 text-sm">
-      Erase this game and start a new one?
-      <button
-        type="button"
-        onClick={() => {
-          setAsking(false);
-          onConfirm();
-        }}
-        className="rounded border border-red-300 bg-white px-2 py-1 text-red-700 hover:bg-red-50"
-      >
-        Yes, new game
-      </button>
-      <button
-        ref={keep}
-        type="button"
-        onClick={() => setAsking(false)}
-        className={small}
-      >
-        Keep this game
-      </button>
-    </p>
   );
 }
 
@@ -1196,8 +1132,8 @@ export default function ManagerGame() {
       ok: true,
       text:
         side === 'sell'
-          ? `Sold ${lot.loan.name} ${at}: ${money(down(worth(lot)))} of cash came in.`
-          : `Bought one lot of ${lot.loan.name} ${at} for ${money(up(worth(lot)))}.`,
+          ? `Sold ${lot.loan.name} ${at}: ${cents(worth(lot))} of cash came in.`
+          : `Bought one lot of ${lot.loan.name} ${at} for ${cents(worth(lot))}.`,
     });
   }
 

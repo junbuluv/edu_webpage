@@ -19,3 +19,8 @@ export function money(millions: number, digits = 1): string {
 export function percent(rate: number, digits = 1): string {
   return `${fixed(rate * 100, digits)}%`;
 }
+
+/** An equity's return a year; one that was never paid reads "-100%". */
+export function returnText(rate: number): string {
+  return rate === -1 ? percent(rate, 0) : percent(rate);
+}

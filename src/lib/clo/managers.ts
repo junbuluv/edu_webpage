@@ -73,7 +73,8 @@ const CAUTIOUS: Taste = {
 /**
  * Whatever pays the most for its price, with CCC loans up to seven lots.
  * The tests count CCC loans at par only up to 7.5% of the pool, which is
- * three lots, so four of seven count at their market price.
+ * 3.75 lots, so with seven lots 3.25 count at their market price, the
+ * lowest-priced first.
  */
 const BARGAIN: Taste = { wants: (menu) => bestFirst(menu), mostCcc: 7 };
 

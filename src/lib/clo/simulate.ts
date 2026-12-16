@@ -184,12 +184,18 @@ const parOf = (h: Holding) => h.par;
 const live = (h: Holding) => h.status !== 'D';
 /** The spread a loan pays for each dollar it costs. */
 const spreadPerPrice = (h: Holding) => h.loan.spread / h.price;
-// Amounts in a refusal, to one decimal: a cost is rounded up and the cash
-// at hand down, so a lot that costs a little more than the cash never reads
-// as the same amount.
-const roundedUp = (x: number) => (Math.ceil(x * 10 - 1e-6) / 10).toFixed(1);
-const roundedDown = (x: number) =>
-  (Math.floor(Math.max(0, x) * 10 + 1e-6) / 10).toFixed(1);
+// Amounts in a refusal, to `digits` decimals: a cost is rounded up and the
+// cash at hand down, so a lot that costs a little more than the cash never
+// reads as the same amount. A trade refusal uses two decimals, as the
+// trading panel does.
+const roundedUp = (x: number, digits: number) => {
+  const scale = 10 ** digits;
+  return (Math.ceil(x * scale - 1e-6) / scale).toFixed(digits);
+};
+const roundedDown = (x: number, digits: number) => {
+  const scale = 10 ** digits;
+  return (Math.floor(Math.max(0, x) * scale + 1e-6) / scale).toFixed(digits);
+};
 
 /** Everything a seed decides: the economy, the loans and their fates. */
 interface World {
@@ -327,7 +333,7 @@ export function poolError(seed: number, loanIds: string[]): string | null {
     return `Too many loans in ${INDUSTRIES[crowded]}: at most 7 (15% of the pool).`;
   const cost = sum(picked.map(worth));
   if (cost > POOL + ROUNDING)
-    return `The pool costs $${roundedUp(cost)} million; the deal raises $500 million.`;
+    return `The pool costs $${roundedUp(cost, 1)} million; the deal raises $500 million.`;
   // No lot costs under $9.9M at launch, so more than 50 always cost too
   // much. This catches them if launch prices ever fall.
   if (missing < 0)
@@ -348,7 +354,7 @@ export function tradeError(run: DealRun, trade: Trade): string | null {
   const offer = run.menu.find((h) => h.loan.id === trade.loanId);
   if (!offer) return 'That loan is not offered this quarter.';
   if (worth(offer) > run.cash + ROUNDING)
-    return `Not enough cash: this lot costs $${roundedUp(worth(offer))} million and you have $${roundedDown(run.cash)} million.`;
+    return `Not enough cash: this lot costs $${roundedUp(worth(offer), 2)} million and you have $${roundedDown(run.cash, 2)} million.`;
   if (industryLots(run.holdings)[offer.loan.industry] >= INDUSTRY_LOTS)
     return 'That would put more than 15% of the pool in one industry.';
   return null;
